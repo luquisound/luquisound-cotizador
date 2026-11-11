@@ -27,8 +27,14 @@ function validateKeys(document: CatalogImportDocument): void {
   }
 }
 
+export function parseSharedCatalogDocument(value: string): CatalogImportDocument {
+  const document = parseCatalogImport(value)
+  validateKeys(document)
+  return document
+}
+
 export function validateSharedCatalogDocument(document: CatalogImportDocument): void {
-  validateKeys(parseCatalogImport(JSON.stringify(document)))
+  parseSharedCatalogDocument(JSON.stringify(document))
 }
 
 async function readCatalogResponse(response: Response, signal: AbortSignal): Promise<string> {
@@ -86,9 +92,7 @@ export async function loadSharedCatalog(
     if (contentType !== 'application/json' && !/^application\/[a-z0-9.+-]+\+json$/.test(contentType ?? '')) {
       throw new Error(LOAD_ERROR)
     }
-    const document = parseCatalogImport(await readCatalogResponse(response, signal))
-    validateKeys(document)
-    return document
+    return parseSharedCatalogDocument(await readCatalogResponse(response, signal))
   } catch {
     if (response?.body && !response.body.locked) void response.body.cancel().catch(() => undefined)
     if (signal.aborted) throw new DOMException('La carga del catálogo fue cancelada.', 'AbortError')

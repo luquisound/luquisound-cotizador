@@ -13,7 +13,7 @@ import {
   saveCatalog, saveCurrentQuotation,
 } from '../src/features/quotation/working-storage.ts'
 import {
-  loadSharedCatalog, mergeSharedCatalog, SHARED_CATALOG_MAX_BYTES, validateSharedCatalogDocument,
+  loadSharedCatalog, mergeSharedCatalog, parseSharedCatalogDocument, SHARED_CATALOG_MAX_BYTES, validateSharedCatalogDocument,
 } from '../src/features/quotation/shared-catalog.ts'
 
 function item(overrides: Partial<CatalogImportItem> = {}): CatalogImportItem {
@@ -214,6 +214,25 @@ test('the transport cap counts UTF-8 bytes and accepts a valid document exactly 
   })), genericFailure)
 })
 
+test('shared parsing sanitizes fields and rejects invalid schemas and ambiguous identities', () => {
+  const incoming = {
+    ...document(), privateUnknown: 'discard', items: [{
+      ...item({ supplier: ' Synthetic supplier ', sku: ' SYN-001 ' }),
+      id: 'untrusted-id', unitPrice: '123', currency: 'USD', privateUnknown: 'discard',
+    }],
+  }
+  assert.deepEqual(parseSharedCatalogDocument(JSON.stringify(incoming)), document())
+  for (const invalid of [
+    { ...document(), version: 2 },
+    document([item({ name: '' })]),
+    document([item({ supplier: '' })]),
+    document([item(), item({ supplier: ' SYNTHETIC   SUPPLIER ', sku: ' syn-001 ' })]),
+    { ...document(), items: [{ ...item(), stock: { quantity: '0' } }] },
+  ]) {
+    assert.throws(() => parseSharedCatalogDocument(JSON.stringify(invalid)))
+  }
+})
+
 test('central documents require strictly validated fields and complete unique normalized supplier/SKU keys', () => {
   for (const incomplete of [{ supplier: '' }, { sku: '  ' }, { supplier: undefined }, { sku: undefined }]) {
     assert.throws(() => validateSharedCatalogDocument(document([item(incomplete)])), /proveedor y código/)
@@ -223,6 +242,9 @@ test('central documents require strictly validated fields and complete unique no
   }
   assert.throws(() => validateSharedCatalogDocument({
     ...document(), version: 2,
+  } as unknown as CatalogImportDocument), /formato válido/)
+  assert.throws(() => validateSharedCatalogDocument({
+    ...document(), items: [{ ...item(), stock: { quantity: '0' } }],
   } as unknown as CatalogImportDocument), /formato válido/)
   assert.doesNotThrow(() => validateSharedCatalogDocument(document([
     item({ sku: '001' }), item({ sku: '1' }), item({ supplier: 'Other synthetic supplier', sku: '001' }),

@@ -1,7 +1,6 @@
-import { parseCatalogImport } from '../src/features/quotation/catalog.ts'
 import { getCatalogAvailabilityPolicy } from '../src/features/quotation/catalog-stock.ts'
 import {
-  SHARED_CATALOG_MAX_BYTES, validateSharedCatalogDocument,
+  parseSharedCatalogDocument, SHARED_CATALOG_MAX_BYTES,
 } from '../src/features/quotation/shared-catalog.ts'
 import { INSTALER_CATALOG_LAST_VALID_PATH } from '../src/server/instaler-catalog-paths.ts'
 
@@ -89,9 +88,8 @@ async function fetchCatalog(url: URL, token: string, fetcher: typeof fetch, reco
     await upstream.body?.cancel()
     throw new Error('Catalogue unavailable.')
   }
-  const document = parseCatalogImport(await readCatalog(upstream, signal))
+  const document = parseSharedCatalogDocument(await readCatalog(upstream, signal))
   signal.throwIfAborted()
-  validateSharedCatalogDocument(document)
   if (recovery) {
     // A previous positive observation cannot restore availability after a newer block.
     document.items = document.items.map((item) => getCatalogAvailabilityPolicy(item) === undefined

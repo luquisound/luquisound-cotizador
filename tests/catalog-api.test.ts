@@ -301,6 +301,7 @@ test('malformed JSON, invalid schemas, incomplete keys and duplicate identities 
   const invalids = [
     '{"private":"do-not-echo"', '{}', 'null',
     JSON.stringify({ ...document(), version: 2 }),
+    JSON.stringify({ ...document(), items: [{ ...item(), stock: { quantity: '0' } }] }),
     JSON.stringify(document([item({ supplier: ' ' })])),
     JSON.stringify(document([item({ sku: '' })])),
     JSON.stringify(document([item(), item({ supplier: ' synthetic   supplier ', sku: 'test-001' })])),
@@ -413,6 +414,7 @@ test('an invalid or unavailable backup never bypasses MIME, UTF-8, schema, ident
     async () => new Response(JSON.stringify(document()), { headers: { 'Content-Type': 'text/html' } }),
     async () => new Response('{', { headers: { 'Content-Type': 'application/json' } }),
     fetchDocument({ ...document(), version: 2 }),
+    fetchDocument({ ...document(), items: [{ ...item(), stock: { quantity: '0' } }] }),
     fetchDocument(document([item({ supplier: '' })])),
     fetchDocument(document([item(), item({ supplier: ' synthetic supplier ', sku: ' test-001 ' })])),
     async () => new Response(new Uint8Array([0xff]), { headers: { 'Content-Type': 'application/json' } }),
