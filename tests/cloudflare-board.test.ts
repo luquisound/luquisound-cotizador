@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { BoardClientError, createBoardClient } from '../src/features/quotation-board/board-client.ts'
 import { BOARD_MAX_BYTES, readBoardSaveCommand } from '../src/features/quotation-board/board-contract.ts'
-import type { BoardSaveCommand } from '../src/features/quotation-board/shared-board-types.ts'
+import type { BoardEntryMutationCommand, BoardSaveCommand } from '../src/features/quotation-board/shared-board-types.ts'
 import { createQuotation, createRow } from '../src/features/quotation/model.ts'
 import { invalidateD1BoardEpoch } from '../src/server/cloudflare-board-recovery.ts'
 import { createD1BoardRepository, D1_BOARD_ENTRY_MAX_BYTES, D1BoardError, type D1BoardDatabase, type D1BoardResult, type D1BoardStatement } from '../src/server/cloudflare-board-store.ts'
@@ -12,7 +12,7 @@ import { D1_BOARD_REQUEST_MAX_BYTES, serveCloudflareQuotationBoard } from '../sr
 
 const ORIGIN = 'https://synthetic-board.example'
 const NOW = new Date('2026-11-04T15:00:00.000Z')
-const migration = readFileSync(new URL('../cloudflare/migrations/0001_quotation_board.sql', import.meta.url), 'utf8')
+const migration = ['0001_quotation_board.sql', '0004_quotation_board_trash.sql'].map((file) => readFileSync(new URL(`../cloudflare/migrations/${file}`, import.meta.url), 'utf8')).join('\n')
 
 class SqliteStatement implements D1BoardStatement {
   readonly database: SqliteDatabase
@@ -52,7 +52,7 @@ class SqliteDatabase implements D1BoardDatabase {
     }
     return results
   }
-  count(table: 'quotation_board_entries' | 'quotation_board_categories' | 'quotation_board_versions'): number {
+  count(table: 'quotation_board_entries' | 'quotation_board_categories' | 'quotation_board_versions' | 'quotation_board_trash' | 'quotation_board_deleted_ids'): number {
     return (this.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count
   }
 }
@@ -81,7 +81,7 @@ test('D1 list reads summaries only, detail selects one entry, and the existing c
     if (init?.method === 'POST') headers.set('Origin', ORIGIN)
     return serveCloudflareQuotationBoard(new Request(new URL(String(input), ORIGIN), { ...init, headers }), database, { accessReviewed: true }, { now: () => NOW })
   })
-  assert.deepEqual(await client.listBoard(), { epoch: 'initial', revision: 0, categories: [], entries: [] })
+  assert.deepEqual(await client.listBoard(), { epoch: 'initial', revision: 0, categories: [], entries: [], trash: [] })
   const value = { ...command(), newCategoryName: 'Synthetic audio' }
   const result = await client.saveBoardEntry(value)
   assert.equal(result.entry.quotation.exchangeRateMode, 'frozen')
@@ -241,4 +241,187 @@ test('internal handler still fails closed, requires same-origin JSON, bounds inp
   assert.equal((await serveCloudflareQuotationBoard(new Request(`${url}?entryId=entry-a`), database, { accessReviewed: true })).status, 503)
   assert.equal((await save(database, { ...value, mode: 'replace', expectedRevision: 1, operationId: 'repair-attempt' })).status, 503)
   assert.equal(database.sqlite.prepare('SELECT entry_json FROM quotation_board_entries').get()!.entry_json, '{}')
+})
+
+function mutation(type: 'delete' | 'restore', revision: number, entryId = 'entry-a', operationId = `${type}-${entryId}-${revision}`): BoardEntryMutationCommand {
+  return { type, operationId, epoch: 'initial', entryId, expectedRevision: revision }
+}
+
+test('delete retains the exact private snapshot for 30 days and restore keeps identity, category and all quotation data', async (context) => {
+  const database = new SqliteDatabase()
+  context.after(() => database.sqlite.close())
+  const repository = createD1BoardRepository(database)
+  const input = { ...command(), newCategoryName: 'Synthetic category' }
+  input.quotation.rows[0]!.unitPrice = '1,25'
+  input.quotation.rows[0]!.currency = 'USD'
+  input.quotation.rows[0]!.quantity = '2,5'
+  input.quotation.rows[0]!.priceState = 'priced'
+  input.quotation.discount = { percentage: '5,5', rowIds: [input.quotation.rows[0]!.id] }
+  input.quotation.rowOrder = [input.quotation.rows[0]!.id]
+  const saved = await repository.save(input, NOW)
+  const originalJson = database.sqlite.prepare('SELECT entry_json FROM quotation_board_entries').get()!.entry_json
+  const deleted = await repository.mutate(mutation('delete', 1), NOW)
+  assert.equal(deleted.type, 'delete')
+  assert.equal(deleted.entry.revision, 2)
+  assert.equal(database.sqlite.prepare('SELECT entry_json FROM quotation_board_trash').get()!.entry_json, originalJson)
+  assert.equal(database.count('quotation_board_entries'), 0)
+  assert.equal(database.count('quotation_board_trash'), 1)
+  assert.equal(database.count('quotation_board_deleted_ids'), 1)
+  const listed = await repository.list(NOW)
+  assert.equal(listed.entries.length, 0)
+  assert.deepEqual(listed.trash, [deleted.entry])
+  assert.equal(listed.trash![0]!.expiresAt, '2026-12-04T15:00:00.000Z')
+  assert.equal('quotation' in listed.trash![0]!, false)
+  await assert.rejects(repository.detail(input.entryId), (error) => error instanceof D1BoardError && error.code === 'not-found')
+  assert.deepEqual(await repository.mutate(mutation('delete', 1), NOW), deleted)
+  const restored = await repository.mutate(mutation('restore', 2), new Date(NOW.getTime() + 60000))
+  assert.equal(restored.type, 'restore')
+  if (restored.type !== 'restore') throw new Error('Expected restore response')
+  assert.equal(restored.entry.id, saved.entry.id)
+  assert.equal(restored.entry.categoryId, saved.entry.categoryId)
+  assert.equal(restored.entry.name, saved.entry.name)
+  assert.equal(restored.entry.revision, 3)
+  assert.deepEqual(restored.entry.quotation, saved.entry.quotation)
+  assert.deepEqual(await repository.mutate(mutation('restore', 2), NOW), restored)
+  assert.equal(database.count('quotation_board_trash'), 0)
+  const meta = database.sqlite.prepare('SELECT entry_count, entry_bytes FROM quotation_board_meta').get()!
+  assert.equal(meta.entry_count, 1)
+  assert.equal(meta.entry_bytes, database.sqlite.prepare('SELECT json_bytes FROM quotation_board_entries').get()!.json_bytes)
+})
+
+test('entry revisions, epochs and operation IDs prevent stale deletion, recreation and replacement across devices', async (context) => {
+  const database = new SqliteDatabase()
+  context.after(() => database.sqlite.close())
+  const repository = createD1BoardRepository(database)
+  const input = command()
+  await repository.save(input, NOW)
+  const attempts = await Promise.allSettled([
+    repository.mutate(mutation('delete', 1), NOW),
+    repository.save({ ...input, mode: 'replace', expectedRevision: 1, operationId: 'competing-replace', name: 'Competing edit' }, NOW),
+  ])
+  assert.equal(attempts.filter((item) => item.status === 'fulfilled').length, 1)
+  if ((await repository.list(NOW)).entries.length > 0) await repository.mutate(mutation('delete', 2), NOW)
+  const deleted = (await repository.list(NOW)).trash![0]!
+  for (const action of [
+    () => repository.save(input, NOW),
+    () => repository.save({ ...input, operationId: 'recreate' }, NOW),
+    () => repository.save({ ...input, mode: 'replace' as const, expectedRevision: 1, operationId: 'stale-replace' }, NOW),
+    () => repository.save({ ...command('entry-b'), operationId: `delete-entry-a-${deleted.revision - 1}` }, NOW),
+    () => repository.mutate({ ...mutation('restore', deleted.revision), epoch: crypto.randomUUID() }, NOW),
+    () => repository.mutate(mutation('restore', deleted.revision - 1), NOW),
+  ]) await assert.rejects(action(), (error) => error instanceof D1BoardError && error.code === 'conflict')
+  await repository.mutate(mutation('restore', deleted.revision), NOW)
+  await assert.rejects(repository.mutate(mutation('delete', deleted.revision - 1), NOW), (error) => error instanceof D1BoardError && error.code === 'conflict')
+  await assert.rejects(repository.save({ ...input, mode: 'replace', expectedRevision: 1, operationId: 'old-after-restore' }, NOW), (error) => error instanceof D1BoardError && error.code === 'conflict')
+  assert.equal((await repository.list(NOW)).entries[0]!.revision, deleted.revision + 1)
+})
+
+test('mutation retries resolve lost commit responses and transaction failures preserve both board and trash', async (context) => {
+  const database = new SqliteDatabase()
+  context.after(() => database.sqlite.close())
+  const repository = createD1BoardRepository(database)
+  await repository.save(command(), NOW)
+  const before = await repository.list(NOW)
+  database.sqlite.exec("CREATE TRIGGER fail_trash BEFORE INSERT ON quotation_board_trash BEGIN SELECT RAISE(ABORT, 'Synthetic failure'); END")
+  await assert.rejects(repository.mutate(mutation('delete', 1), NOW), (error) => error instanceof D1BoardError && error.code === 'storage')
+  assert.deepEqual(await repository.list(NOW), before)
+  assert.equal(database.count('quotation_board_deleted_ids'), 0)
+  database.sqlite.exec('DROP TRIGGER fail_trash')
+  database.interruptAfterCommit = true
+  const deleted = await repository.mutate(mutation('delete', 1), NOW)
+  assert.deepEqual(await repository.mutate(mutation('delete', 1), NOW), deleted)
+  const trashed = await repository.list(NOW)
+  database.sqlite.exec("CREATE TRIGGER fail_restore BEFORE INSERT ON quotation_board_entries BEGIN SELECT RAISE(ABORT, 'Synthetic failure'); END")
+  await assert.rejects(repository.mutate(mutation('restore', 2), NOW), (error) => error instanceof D1BoardError && error.code === 'storage')
+  assert.deepEqual(await repository.list(NOW), trashed)
+  database.sqlite.exec('DROP TRIGGER fail_restore')
+  database.interruptAfterCommit = true
+  const restored = await repository.mutate(mutation('restore', 2), NOW)
+  assert.deepEqual(await repository.mutate(mutation('restore', 2), NOW), restored)
+  assert.equal(database.count('quotation_board_entries'), 1)
+  assert.equal(database.count('quotation_board_trash'), 0)
+})
+
+test('expired trash disappears from reads and explicit writes prune snapshots while retaining only deleted IDs', async (context) => {
+  const database = new SqliteDatabase()
+  context.after(() => database.sqlite.close())
+  const repository = createD1BoardRepository(database)
+  const original = command()
+  await repository.save(original, NOW)
+  await repository.mutate(mutation('delete', 1), NOW)
+  const expiry = new Date(NOW.getTime() + 30 * 86400000)
+  assert.equal((await repository.list(new Date(expiry.getTime() - 1))).trash!.length, 1)
+  assert.deepEqual((await repository.list(expiry)).trash, [])
+  assert.equal(database.count('quotation_board_trash'), 1)
+  await assert.rejects(repository.mutate(mutation('restore', 2), expiry), (error) => error instanceof D1BoardError && error.code === 'conflict')
+  await repository.save(command('cleanup'), expiry)
+  assert.equal(database.count('quotation_board_trash'), 0)
+  assert.equal(database.count('quotation_board_deleted_ids'), 1)
+  await assert.rejects(repository.save(original, expiry), (error) => error instanceof D1BoardError && error.code === 'conflict')
+})
+
+test('trash and active capacity failures preserve recoverable entries without eviction', async (context) => {
+  const database = new SqliteDatabase()
+  context.after(() => database.sqlite.close())
+  const repository = createD1BoardRepository(database)
+  for (let index = 0; index < 100; index++) {
+    const id = `trash-${index}`
+    await repository.save(command(id), NOW)
+    await repository.mutate(mutation('delete', 1, id), NOW)
+  }
+  await repository.save(command(), NOW)
+  await assert.rejects(repository.mutate(mutation('delete', 1), NOW), (error) => error instanceof D1BoardError && error.code === 'capacity')
+  assert.equal(database.count('quotation_board_trash'), 100)
+  assert.equal(database.count('quotation_board_entries'), 1)
+  for (let index = 1; index < 100; index++) await repository.save(command(`active-${index}`), NOW)
+  await assert.rejects(repository.mutate(mutation('restore', 2, 'trash-0'), NOW), (error) => error instanceof D1BoardError && error.code === 'capacity')
+  assert.equal(database.count('quotation_board_trash'), 100)
+  assert.equal(database.count('quotation_board_entries'), 100)
+})
+
+test('trash byte capacity never evicts unexpired full snapshots and the HTTP API applies the same origin guard', async (context) => {
+  const database = new SqliteDatabase()
+  context.after(() => database.sqlite.close())
+  const repository = createD1BoardRepository(database)
+  const large = command()
+  large.quotation.rows = Array.from({ length: 95 }, () => ({ ...createRow(), concept: 'Synthetic bounded concept', detail: 'x'.repeat(1800) }))
+  let reached = false
+  for (let index = 0; index < 40; index++) {
+    const id = `large-${index}`
+    await repository.save({ ...large, entryId: id, operationId: `save-${id}` }, NOW)
+    try { await repository.mutate(mutation('delete', 1, id), NOW) }
+    catch (error) {
+      assert.ok(error instanceof D1BoardError && error.code === 'capacity')
+      reached = true
+      assert.equal((await repository.detail(id)).entry.id, id)
+      break
+    }
+  }
+  assert.equal(reached, true)
+  const totals = database.sqlite.prepare('SELECT COUNT(*) AS count, SUM(json_bytes) AS bytes FROM quotation_board_trash').get()!
+  assert.ok(Number(totals.count) < 100)
+  assert.ok(Number(totals.bytes) <= BOARD_MAX_BYTES)
+  const badOrigin = await serveCloudflareQuotationBoard(request(mutation('delete', 1, 'large-0'), { Origin: 'https://other.example' }), database, { accessReviewed: true })
+  assert.equal(badOrigin.status, 403)
+  const invalid = await serveCloudflareQuotationBoard(request({ ...mutation('delete', 1), quotation: {} }), database, { accessReviewed: true })
+  assert.equal(invalid.status, 400)
+})
+
+test('same-origin HTTP delete and restore dispatch narrow commands and preserve private no-store responses', async (context) => {
+  const database = new SqliteDatabase()
+  context.after(() => database.sqlite.close())
+  assert.equal((await save(database, command())).status, 200)
+  const perform = (value: BoardEntryMutationCommand) => serveCloudflareQuotationBoard(request(value), database, { accessReviewed: true }, { now: () => NOW })
+  const deleted = await perform(mutation('delete', 1))
+  assert.equal(deleted.status, 200)
+  assert.equal(deleted.headers.get('cache-control'), 'private, no-store')
+  assert.equal((await deleted.json() as { type: string }).type, 'delete')
+  const listed = await serveCloudflareQuotationBoard(new Request(`${ORIGIN}/api/quotation-board`), database, { accessReviewed: true }, { now: () => NOW })
+  const list = await listed.json() as { entries: unknown[]; trash: unknown[] }
+  assert.equal(list.entries.length, 0)
+  assert.equal(list.trash.length, 1)
+  const restored = await perform(mutation('restore', 2))
+  assert.equal(restored.status, 200)
+  assert.equal((await restored.json() as { type: string }).type, 'restore')
+  assert.equal((await perform({ ...mutation('delete', 3), epoch: crypto.randomUUID() })).status, 409)
 })

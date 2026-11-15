@@ -25,7 +25,7 @@ const cookies = [1, 2].map((profile) => {
 function fixtureDatabase() {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  for (const name of ['0001_quotation_board.sql', '0002_exchange_rate_cache.sql', '0003_pin_auth.sql']) {
+  for (const name of ['0001_quotation_board.sql', '0002_exchange_rate_cache.sql', '0003_pin_auth.sql', '0004_quotation_board_trash.sql']) {
     sqlite.exec(readFileSync(new URL(`../cloudflare/migrations/${name}`, import.meta.url), 'utf8'))
   }
   class Statement implements D1BoardStatement {

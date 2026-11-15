@@ -462,6 +462,16 @@ active entries, D1 exports or private legacy data.
 
 ## Bounded history, export and recovery
 
+The shared-board trash feature requires the additive
+`0004_quotation_board_trash.sql` migration before its Worker deployment. It adds
+separate trash/deleted-ID tables and leaves existing entries, categories, login
+state and metadata intact. Preserve and validate a private D1 export first, test
+the migration in an isolated SQLite copy, then apply only the reviewed pending
+migration with the existing account/database. The CI deploy step does not apply
+migrations or require additional token permissions. No new resource or paid plan
+is needed. See [the trash contract](QUOTATION-BOARD.md#trash-and-restoration) for
+retention, capacity, stale-command protection and recovery boundaries.
+
 D1 saves atomically apply the target revision check, category creation when
 needed, prior-entry snapshot and updated entry. The database retains the latest
 50 prior entry snapshots globally. Its retention trigger prunes older internal
@@ -493,13 +503,28 @@ full data set. Verify the resulting epoch/revision before reopening writes; if
 its response is uncertain, read the metadata before any retry rather than
 blindly choosing another epoch.
 
+## November 15, 2026 trash migration checkpoint
+
+The additive `0004_quotation_board_trash.sql` migration was applied to the existing
+remote D1 database after a private export passed SQLite integrity checks and an
+isolated migration preserved all existing tables. A subsequent private read
+confirmed every active entry, category and metadata field matched the export.
+No live entry was deleted or restored, no epoch was rotated, and no credential,
+resource, paid-plan or supplier-pipeline configuration changed. Local validation
+passed 944 tests, typecheck, lint, production build and the Worker bundle dry run.
+Chromium verification at 320, 390 and 1440 CSS pixels covered named confirmation,
+Cancel/Escape, trash restoration, stale deletion after a second-device edit and
+preservation of an open quotation after local and other-device deletion.
+Physical Android/iPhone acceptance remains separate. Worker publication follows
+the authorized `main` push through the existing CI workflow.
+
 ## Next bounded work
 
 The shared-board rollout, earlier PIN acceptance and later password transition
 are complete. Confirm user/Lucas acceptance on their actual devices; browser testing does not
 establish physical Android/iPhone acceptance. Retain the selected Free plans and
 existing supplier integration, product rules and old origin. Additional features,
-paid resources, automatic Figma import and category/entry deletion remain outside
+paid resources, automatic Figma import and category deletion remain outside
 this migration.
 
 ## November 4, 2026 cleanup checkpoint

@@ -3,13 +3,15 @@ import { duplicateQuotation, type Quotation } from '../quotation/model.ts'
 import { parseWorkspace } from '../quotation/persistence.ts'
 import type { BoardCategory, BoardEntry } from './board-types.ts'
 import type {
-  BoardDetailResponse, BoardEntrySummary, BoardListResponse, BoardSaveCommand, BoardSaveResponse,
+  BoardDetailResponse, BoardEntrySummary, BoardEntryMutationCommand, BoardEntryMutationResponse,
+  BoardListResponse, BoardSaveCommand, BoardSaveResponse, BoardTrashEntrySummary,
   BoardWorkingContext, SharedBoardDocument, SharedBoardEntry,
 } from './shared-board-types.ts'
 
 export const BOARD_MAX_BYTES = 5 * 1024 * 1024
 export const BOARD_REQUEST_MAX_BYTES = 2 * 1024 * 1024
 export const BOARD_MAX_ENTRIES = 100
+export const BOARD_TRASH_RETENTION_DAYS = 30
 
 const baselineTimestamp = '2000-01-01T00:00:00.000Z'
 const invalidMessage = 'El tablero contiene datos inválidos. Los presupuestos anteriores se conservan.'
@@ -198,6 +200,45 @@ export function summarizeBoardEntry(entry: SharedBoardEntry): BoardEntrySummary 
   }
 }
 
+function entrySummary(value: unknown): BoardEntrySummary {
+  const entry = record(value)
+  if (typeof entry.pending !== 'boolean') invalid()
+  return {
+    id: identifier(entry.id), name: name(entry.name, 120), categoryId: nullableCategory(entry.categoryId),
+    revision: revision(entry.revision), updatedAt: timestamp(entry.updatedAt),
+    title: boundedString(entry.title, 500), subtitle: boundedString(entry.subtitle, 1000), pending: entry.pending,
+  }
+}
+
+export function readBoardTrashEntrySummary(value: unknown): BoardTrashEntrySummary {
+  const entry = record(value)
+  const summary = entrySummary(entry)
+  const deletedAt = timestamp(entry.deletedAt)
+  const expiresAt = timestamp(entry.expiresAt)
+  if (deletedAt < summary.updatedAt || expiresAt <= deletedAt) invalid()
+  return { ...summary, deletedAt, expiresAt }
+}
+
+export function readBoardEntryMutationCommand(value: unknown): BoardEntryMutationCommand {
+  encoded(value, BOARD_REQUEST_MAX_BYTES)
+  const command = record(value)
+  exactKeys(command, ['type', 'operationId', 'epoch', 'entryId', 'expectedRevision'])
+  if (command.type !== 'delete' && command.type !== 'restore') invalid()
+  return {
+    type: command.type, operationId: identifier(command.operationId), epoch: epoch(command.epoch),
+    entryId: identifier(command.entryId), expectedRevision: revision(command.expectedRevision),
+  }
+}
+
+export function readBoardEntryMutationResponse(value: unknown): BoardEntryMutationResponse {
+  encoded(value, BOARD_MAX_BYTES)
+  const response = record(value)
+  const common = { epoch: epoch(response.epoch), operationId: identifier(response.operationId) }
+  if (response.type === 'delete') return { ...common, type: 'delete', entry: readBoardTrashEntrySummary(response.entry) }
+  if (response.type === 'restore') return { ...common, type: 'restore', entry: publicEntry(response.entry) }
+  return invalid()
+}
+
 export function readBoardListResponse(value: unknown): BoardListResponse {
   encoded(value, BOARD_MAX_BYTES)
   const response = record(value)
@@ -205,22 +246,26 @@ export function readBoardListResponse(value: unknown): BoardListResponse {
   const boardCategories = categories(response.categories, false)
   const categoryIds = new Set(boardCategories.map((category) => category.id))
   const entryIds = new Set<string>()
-  const entries = response.entries.map((input): BoardEntrySummary => {
-    const entry = record(input)
-    const id = identifier(entry.id)
-    const categoryId = nullableCategory(entry.categoryId)
-    if (entryIds.has(id) || (categoryId !== null && !categoryIds.has(categoryId)) || typeof entry.pending !== 'boolean') invalid()
-    entryIds.add(id)
-    return {
-      id, name: name(entry.name, 120), categoryId, revision: revision(entry.revision),
-      updatedAt: timestamp(entry.updatedAt), title: boundedString(entry.title, 500), subtitle: boundedString(entry.subtitle, 1000),
-      pending: entry.pending,
-    }
+  const validateIdentity = (entry: BoardEntrySummary) => {
+    if (entryIds.has(entry.id) || (entry.categoryId !== null && !categoryIds.has(entry.categoryId))) invalid()
+    entryIds.add(entry.id)
+  }
+  const entries = response.entries.map((input) => {
+    const entry = entrySummary(input)
+    validateIdentity(entry)
+    return entry
+  })
+  const deleted = response.trash === undefined ? [] : response.trash
+  if (!Array.isArray(deleted) || deleted.length > BOARD_MAX_ENTRIES) invalid()
+  const trash = deleted.map((input) => {
+    const entry = readBoardTrashEntrySummary(input)
+    validateIdentity(entry)
+    return entry
   })
   const boardEpoch = epoch(response.epoch)
   const boardRevision = revision(response.revision, 0)
-  if (boardRevision === 0 && (entries.length > 0 || boardCategories.length > 0)) invalid()
-  return { epoch: boardEpoch, revision: boardRevision, categories: boardCategories, entries }
+  if (boardRevision === 0 && (entries.length > 0 || trash.length > 0 || boardCategories.length > 0)) invalid()
+  return { epoch: boardEpoch, revision: boardRevision, categories: boardCategories, entries, trash }
 }
 
 export function readBoardDetailResponse(value: unknown): BoardDetailResponse {

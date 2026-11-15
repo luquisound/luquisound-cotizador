@@ -33,7 +33,7 @@ import { BoardClientError } from '../quotation-board/board-client'
 import { cloneBoardQuotation, quotationBaseline } from '../quotation-board/board-contract'
 import { useSharedBoard } from '../quotation-board/useSharedBoard'
 import type { BoardSaveRequest } from '../quotation-board/board-types'
-import type { BoardSaveCommand, BoardWorkingContext } from '../quotation-board/shared-board-types'
+import type { BoardEntryMutationCommand, BoardListResponse, BoardSaveCommand, BoardWorkingContext } from '../quotation-board/shared-board-types'
 import './shared-board.css'
 
 const BoardScreen = lazy(() => import('../quotation-board/BoardScreen').then((module) => ({ default: module.BoardScreen })))
@@ -171,11 +171,11 @@ export default function QuotationApp() {
   }
 
   function startNewQuotation() {
-    if (hasUnsavedBoardChanges(quotationRef.current, boardContextRef.current) || recoveryError) {
+    if (hasUnsavedBoardChanges(quotationRef.current, boardContextRef.current) || sourceNeedsReview() || recoveryError) {
       setBoardDestination({ kind: 'new' })
       return
     }
-    if (hasQuotationContent(quotationRef.current) && !window.confirm('¿Comenzar un presupuesto nuevo? El actual se conserva en el tablero.')) {
+    if (hasQuotationContent(quotationRef.current) && !window.confirm('¿Comenzar un presupuesto nuevo? Se reemplazará la copia abierta. Los presupuestos guardados en el tablero se conservan.')) {
       window.requestAnimationFrame(() => newQuotationButton.current?.focus())
       return
     }
@@ -228,14 +228,20 @@ export default function QuotationApp() {
     })
   }
 
-  async function executeBoardDestination(destination: BoardDestination) {
+  async function executeBoardDestination(destination: BoardDestination, discardConfirmed = false) {
     if (destination.kind === 'new') { completeNewQuotation(); return }
     const ticket = ++boardLoadToken.current
     const previousQuotation = quotationRef.current
     setBoardOpeningId(destination.entryId)
     setBoardActionError('')
     try {
-      if (!await board.refresh()) throw new Error('No se pudo actualizar el tablero. Volvé a intentarlo.')
+      const currentList = await board.refresh()
+      if (!currentList) throw new Error('No se pudo actualizar el tablero. Volvé a intentarlo.')
+      if (ticket !== boardLoadToken.current) return
+      if (!discardConfirmed && sourceNeedsReview(currentList)) {
+        setBoardDestination(destination)
+        return
+      }
       const result = await board.loadEntry(destination.entryId)
       if (ticket !== boardLoadToken.current) return
       if (quotationRef.current !== previousQuotation) {
@@ -262,8 +268,27 @@ export default function QuotationApp() {
   }
 
   function requestBoardDestination(destination: BoardDestination) {
-    if (hasUnsavedBoardChanges(quotationRef.current, boardContextRef.current) || recoveryError) setBoardDestination(destination)
+    if (hasUnsavedBoardChanges(quotationRef.current, boardContextRef.current) || sourceNeedsReview() || recoveryError) setBoardDestination(destination)
     else void executeBoardDestination(destination)
+  }
+
+  function sourceNeedsReview(list: BoardListResponse | null = board.list): boolean {
+    const source = boardContextRef.current
+    return source !== null && list !== null && (list.epoch !== source.epoch
+      || !list.entries.some((entry) => entry.id === source.entryId && entry.revision === source.revision))
+  }
+
+  async function mutateBoardEntry(command: BoardEntryMutationCommand) {
+    if (boardAttempt.current?.uncertain || boardSavingRef.current) throw new Error('Confirmá el guardado pendiente antes de continuar.')
+    const result = await board.mutate(command)
+    const source = boardContextRef.current
+    if (result.type === 'delete' && source?.epoch === result.epoch && source.entryId === result.entry.id) {
+      updateBoardContext(null)
+      boardAttempt.current = null
+      setBoardConflict(false)
+      persistBoardSession()
+    }
+    return result
   }
 
   async function openBoardSave(destination: BoardDestination | null = null) {
@@ -856,6 +881,8 @@ export default function QuotationApp() {
           onOpen={(entryId) => requestBoardDestination({ kind: 'open', entryId })}
           onBack={() => navigateBoard(false)} onNew={startNewQuotation}
           onLoadPreview={board.loadEntry} previewErrors={board.previewErrors}
+          epoch={board.list?.epoch} trash={board.list?.trash ?? []}
+          actionsDisabled={boardRetryPending || boardSaving} onMutate={mutateBoardEntry}
           onRefresh={() => { setBoardActionError(''); void board.refresh() }}
         /></Suspense>}
       </div>
@@ -878,7 +905,7 @@ export default function QuotationApp() {
             <button className="button secondary" type="button" onClick={() => {
               const destination = boardDestination
               cancelBoardDestination()
-              void executeBoardDestination(destination)
+              void executeBoardDestination(destination, true)
             }}>{boardDestination.kind === 'open' ? 'Abrir sin guardar' : 'Continuar sin guardar'}</button>
             <button className="button secondary" type="button" onClick={cancelBoardDestination}>Cancelar</button>
           </div>

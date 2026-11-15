@@ -32,6 +32,32 @@ export interface BoardListResponse {
   revision: number
   categories: BoardCategory[]
   entries: BoardEntrySummary[]
+  trash?: BoardTrashEntrySummary[]
+}
+
+export interface BoardTrashEntrySummary extends BoardEntrySummary {
+  deletedAt: string
+  expiresAt: string
+}
+
+export interface BoardEntryMutationCommand {
+  type: 'delete' | 'restore'
+  operationId: string
+  epoch: string
+  entryId: string
+  expectedRevision: number
+}
+
+export type BoardEntryMutationResponse = {
+  type: 'delete'
+  epoch: string
+  operationId: string
+  entry: BoardTrashEntrySummary
+} | {
+  type: 'restore'
+  epoch: string
+  operationId: string
+  entry: BoardEntry
 }
 
 export interface BoardDetailResponse {

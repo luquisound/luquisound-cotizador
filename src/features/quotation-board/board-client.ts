@@ -1,8 +1,9 @@
 import {
   BOARD_MAX_BYTES, BOARD_REQUEST_MAX_BYTES, quotationBaseline, readBoardDetailResponse,
   readBoardListResponse, readBoardSaveCommand, readBoardSaveResponse,
+  readBoardEntryMutationCommand, readBoardEntryMutationResponse,
 } from './board-contract.ts'
-import type { BoardDetailResponse, BoardListResponse, BoardSaveCommand, BoardSaveResponse } from './shared-board-types.ts'
+import type { BoardDetailResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardListResponse, BoardSaveCommand, BoardSaveResponse } from './shared-board-types.ts'
 
 export type BoardClientErrorCode = 'unavailable' | 'access' | 'conflict' | 'not-found' | 'invalid' | 'network' | 'capacity'
   | 'category-exists' | 'category-missing'
@@ -35,6 +36,7 @@ export interface BoardClient {
   listBoard(signal?: AbortSignal): Promise<BoardListResponse>
   getBoardEntry(entryId: string, signal?: AbortSignal): Promise<BoardDetailResponse>
   saveBoardEntry(command: BoardSaveCommand, signal?: AbortSignal): Promise<BoardSaveResponse>
+  mutateBoardEntry(command: BoardEntryMutationCommand, signal?: AbortSignal): Promise<BoardEntryMutationResponse>
 }
 
 function aborted(): DOMException {
@@ -209,6 +211,21 @@ export function createBoardClient(
         || result.entry.name !== submitted.name
         || (submitted.newCategoryName === undefined ? result.entry.categoryId !== submitted.categoryId : result.entry.categoryId === null)
         || quotationBaseline(result.entry.quotation) !== quotationBaseline(submitted.quotation)) {
+        throw new BoardClientError('invalid', true)
+      }
+      return result
+    },
+    async mutateBoardEntry(command, signal) {
+      let submitted: BoardEntryMutationCommand
+      try { submitted = readBoardEntryMutationCommand(structuredClone(command)) }
+      catch { throw new BoardClientError('invalid') }
+      const result = await request('/api/quotation-board', {
+        method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(submitted),
+      }, readBoardEntryMutationResponse, true, signal)
+      if (result.type !== submitted.type || result.operationId !== submitted.operationId
+        || result.epoch !== submitted.epoch || result.entry.id !== submitted.entryId
+        || result.entry.revision !== submitted.expectedRevision + 1) {
         throw new BoardClientError('invalid', true)
       }
       return result

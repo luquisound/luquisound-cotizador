@@ -24,7 +24,7 @@ The app opens on the quotation. Save to board, Board, reviewed bulk entry and
 New have always-visible buttons below the template and contact
 footer, including when the quotation is empty. Shared saving supports complete
 or partial quotations, optional categories, and explicit replace/save-as-new
-choices. Product behavior,
+choices, confirmed deletion and a simple 30-day trash with restoration. Product behavior,
 pricing rules and graphic requirements belong in [PRODUCTO.md](docs/PRODUCTO.md).
 
 ## Local setup
@@ -221,6 +221,6 @@ add-on.
 
 Kits and other supplier worksheets, inventory/reservations, invoicing, CRM, AI,
 simultaneous document editing, manual-price synchronization and a general backend
-remain outside this stage. Category rename/delete, entry deletion and automatic
+remain outside this stage. Category rename/delete and automatic
 Figma imports are not implemented. The next bounded work is user/Lucas acceptance
 on their actual devices while preserving the selected Free plans and existing data.

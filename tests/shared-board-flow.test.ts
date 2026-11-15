@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { BoardClientError, createBoardClient, type BoardClient } from '../src/features/quotation-board/board-client.ts'
 import { cloneBoardQuotation, quotationBaseline } from '../src/features/quotation-board/board-contract.ts'
-import type { BoardSaveCommand, BoardWorkingContext } from '../src/features/quotation-board/shared-board-types.ts'
+import type { BoardEntryMutationCommand, BoardSaveCommand, BoardWorkingContext } from '../src/features/quotation-board/shared-board-types.ts'
 import { orderQuotationRows } from '../src/features/quotation/audio-categories.ts'
 import { calculateQuotation } from '../src/features/quotation/calculation.ts'
 import { prepareFixedServiceQuotation } from '../src/features/quotation/fixed-services.ts'
@@ -17,6 +17,7 @@ import { serveCloudflareQuotationBoard } from '../src/server/cloudflare-board.ts
 const ORIGIN = 'https://synthetic-board.example'
 const LIBRARY_KEY = 'luquisound.quotation-library.v1'
 const migration = readFileSync(new URL('../cloudflare/migrations/0001_quotation_board.sql', import.meta.url), 'utf8')
+const trashMigration = readFileSync(new URL('../cloudflare/migrations/0004_quotation_board_trash.sql', import.meta.url), 'utf8')
 
 class SqliteStatement implements D1BoardStatement {
   readonly database: SqliteDatabase
@@ -36,7 +37,7 @@ class SqliteStatement implements D1BoardStatement {
 class SqliteDatabase implements D1BoardDatabase {
   readonly sqlite = new DatabaseSync(':memory:')
 
-  constructor() { this.sqlite.exec('PRAGMA foreign_keys = ON'); this.sqlite.exec(migration) }
+  constructor() { this.sqlite.exec('PRAGMA foreign_keys = ON'); this.sqlite.exec(migration); this.sqlite.exec(trashMigration) }
   prepare(sql: string): D1BoardStatement { return new SqliteStatement(this, sql) }
   execute<T>(statement: SqliteStatement): D1BoardResult<T> {
     const results = this.sqlite.prepare(statement.sql).all(...statement.values) as unknown as T[]
@@ -139,6 +140,51 @@ function partialQuotation(): Quotation {
     discount: { percentage: '10,5', rowIds: [ars.id, usd.id] },
   }
 }
+
+test('two devices delete and restore exact snapshots without discarding an open copy or replaying stale writes', async (context) => {
+  const server = sharedServer()
+  context.after(() => server.database.sqlite.close())
+  const a = server.browserClient()
+  const b = server.browserClient()
+  const initial: BoardSaveCommand = {
+    type: 'save', operationId: 'trash-create', epoch: 'initial', mode: 'new', entryId: 'trash-shared-entry',
+    expectedRevision: null, name: 'Synthetic recoverable quotation', categoryId: null,
+    newCategoryName: 'Synthetic shared category', quotation: partialQuotation(),
+  }
+  const saved = await a.saveBoardEntry(initial)
+  const opened = await b.getBoardEntry(saved.entry.id)
+  const working: WorkingCopy = { client: b, browser: browserStorage('trash-B'), quotation: cloneBoardQuotation(opened.entry.quotation), context: null, raw: null }
+  persist(working)
+  const before = structuredClone(working.quotation)
+  const recoveryBytes = working.raw
+  const deletion: BoardEntryMutationCommand = { type: 'delete', operationId: 'trash-delete', epoch: saved.epoch, entryId: saved.entry.id, expectedRevision: 1 }
+  server.loseNextSaveResponse()
+  await assert.rejects(a.mutateBoardEntry(deletion), (error: unknown) => error instanceof BoardClientError && error.mayHaveCommitted)
+  const deleted = await a.mutateBoardEntry(deletion)
+  assert.equal(deleted.entry.revision, 2)
+  const listed = await b.listBoard()
+  assert.equal(listed.entries.length, 0)
+  assert.equal(listed.trash!.length, 1)
+  assert.equal(listed.trash![0]!.id, saved.entry.id)
+  await assert.rejects(b.getBoardEntry(saved.entry.id), (error: unknown) => error instanceof BoardClientError && error.code === 'not-found')
+  await assert.rejects(b.saveBoardEntry({ ...initial, operationId: 'stale-replace-deleted', mode: 'replace', expectedRevision: 1, newCategoryName: undefined, categoryId: saved.entry.categoryId }), (error: unknown) => error instanceof BoardClientError && error.code === 'conflict')
+  assert.deepEqual(working.quotation, before)
+  assert.equal(working.browser.values.get(CURRENT_QUOTATION_STORAGE_KEY), recoveryBytes)
+  assert.deepEqual(loadCurrentQuotation(working.browser.storage).quotation, before)
+  const restoration: BoardEntryMutationCommand = { type: 'restore', operationId: 'trash-restore', epoch: saved.epoch, entryId: saved.entry.id, expectedRevision: 2 }
+  server.loseNextSaveResponse()
+  await assert.rejects(b.mutateBoardEntry(restoration), (error: unknown) => error instanceof BoardClientError && error.mayHaveCommitted)
+  const restored = await b.mutateBoardEntry(restoration)
+  assert.equal(restored.type, 'restore')
+  if (restored.type !== 'restore') assert.fail('Expected restored snapshot')
+  assert.equal(restored.entry.revision, 3)
+  assert.equal(restored.entry.categoryId, saved.entry.categoryId)
+  assert.deepEqual(restored.entry.quotation, saved.entry.quotation)
+  await assert.rejects(a.mutateBoardEntry(deletion), (error: unknown) => error instanceof BoardClientError && error.code === 'conflict')
+  assert.equal((await a.listBoard()).trash!.length, 0)
+  assert.deepEqual(working.quotation, before)
+  for (const [key, bytes] of working.browser.sentinels) assert.equal(working.browser.values.get(key), bytes)
+})
 
 test('two devices keep D1 shared revisions, preserve stale drafts as new copies and recover the correct replacement source', async (context) => {
   const server = sharedServer()

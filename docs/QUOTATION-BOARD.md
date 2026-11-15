@@ -102,8 +102,11 @@ the old origin and its data instead of replaying commands against a fresh board.
   explicit retry and conflict handling that preserve the working draft.
 - List/detail loading with runtime miniatures loaded as cards approach the
   viewport. Failed miniatures do not discard entries or prevent a later open.
+- Card options with named deletion confirmation, Cancel/Escape, and a visible
+  trash containing explicit restoration and expiry dates. The open working
+  quotation stays available; deleting its source detaches it for a new save.
 
-Category rename/delete, entry deletion, automatic Figma import, continuous
+Category rename/delete, automatic Figma import, continuous
 coediting and a user-facing version-history/import/export interface are not
 implemented in this block. Acceptance uses the real API flow; the earlier
 synthetic design prototype has been retired.
@@ -113,8 +116,10 @@ synthetic design prototype has been retired.
 The selected host is `cloudflare/worker.ts`. After session verification, the same-origin
 `/api/quotation-board` route accepts GET and POST only. GET without parameters
 returns categories and entry summaries; GET with one validated `entryId` returns
-a full snapshot. POST accepts a narrow save command with `new` or `replace` mode,
-including optional inline category creation. It does not accept a client-provided
+a full snapshot. The list also returns unexpired trash summaries, without quotation
+snapshots. POST accepts a narrow save command with `new` or `replace` mode,
+including optional inline category creation, or a `delete`/`restore` command with
+entry ID, expected revision, board epoch and stable operation ID. It does not accept a client-provided
 replacement of the whole board or an arbitrary storage path. Writes require JSON
 and a matching request Origin; cross-origin requests are rejected.
 
@@ -136,6 +141,35 @@ by entry revision; PNG/base64 images are not stored in D1 entries.
 Credentials, real quotations and private source data never belong in source,
 logs, client environment variables or the public bundle. API and asset responses
 are private/no-store, and private catalogue reads preserve existing guards.
+
+## Trash and restoration
+
+Migration `0004_quotation_board_trash.sql` adds separate trash and deleted-ID
+tables without rewriting existing entries. Apply it before deploying the code
+that reads those tables. The existing CI deployment does not apply migrations.
+
+Deletion atomically moves the exact full private snapshot out of the active board
+and into trash for 30 days (30 * 24 hours). It advances the entry revision and
+board revision, updating active counts and bytes in the same guarded transaction.
+Restoration preserves entry ID, internal name, category and every quotation field,
+including frozen rate, provenance and price/conversion state, and advances its
+revision again. Old replacement/deletion commands cannot resurrect or delete a
+restored entry. The editor is never replaced by a trash action.
+
+Trash allows at most 100 unexpired snapshots and 5 MiB, separately from active
+board limits. Full trash blocks deletion without eviction; a full active board
+blocks restoration while preserving the recoverable snapshot. Expired snapshots
+are hidden on reads and pruned only by a successful explicit mutation, without a
+new schedule. Minimal deleted-ID markers remain to reject an ancient create retry
+after expiry; these markers contain no quotation or customer data. The existing
+bounded prior-version history and private operator backups remain separate.
+
+Both actions use exact operation hashes for lost-response retries. A later
+incompatible action, changed revision or changed epoch returns a conflict. Refresh
+the board and choose again; never silently rebase deletion onto a newer revision.
+Reload never automatically submits a delete or restore. The original command is
+retained while its dialog is open for an explicit retry. Unconfirmed saves block
+trash actions until that exact save outcome is resolved.
 
 ## Server password/session authentication and activation
 
@@ -250,6 +284,6 @@ Coverage must retain new/replace/category/copy behavior, partials, title and row
 references, atomic current-context/pending-command recovery, response-loss retries,
 409 conflicts, server password/session verification before assets/APIs, bounded capacities
 and snapshots. Physical Android/iPhone acceptance
-remains separate from browser emulation. Category rename/delete, entry deletion,
+remains separate from browser emulation. Category rename/delete,
 automatic Figma import, paid services and new supplier schedules are not part of
 this migration.

@@ -8,6 +8,7 @@ import {
   BOARD_MAX_BYTES, BOARD_MAX_ENTRIES, BOARD_REQUEST_MAX_BYTES, cloneBoardQuotation, createEmptyBoard,
   parseBoardDocument, quotationBaseline, readBoardDetailResponse, readBoardListResponse, readBoardSaveCommand,
   readBoardSaveResponse, readBoardWorkingContext, serializeBoardDocument, summarizeBoardEntry, toPublicBoardEntry,
+  readBoardEntryMutationCommand, readBoardEntryMutationResponse,
 } from '../src/features/quotation-board/board-contract.ts'
 import type {
   BoardSaveCommand, BoardWorkingContext, SharedBoardDocument, SharedBoardEntry,
@@ -238,7 +239,7 @@ test('public entry and response validators whitelist fields and never forward se
     epoch: 'initial', revision: 1, categories: [{ id: 'audio', name: 'Audio', secret: 'discard' }],
     entries: [{ ...summary, quotation: saved.quotation, lastOperationHash: saved.lastOperationHash }], secret: 'discard',
   })
-  assert.deepEqual(listed, { epoch: 'initial', revision: 1, categories: [{ id: 'audio', name: 'Audio' }], entries: [summary] })
+  assert.deepEqual(listed, { epoch: 'initial', revision: 1, categories: [{ id: 'audio', name: 'Audio' }], entries: [summary], trash: [] })
   assert.equal('quotation' in listed.entries[0]!, false)
   assert.throws(() => readBoardListResponse({ ...listed, entries: [{ ...summary, categoryId: 'missing' }] }))
   assert.throws(() => readBoardDetailResponse({ ...detail, entry: { ...publicSaved, revision: 0 } }))
@@ -276,4 +277,27 @@ test('response envelopes accept metadata growth around a maximum-size command wh
   }
   assert.throws(() => readBoardSaveResponse(overlargeQuote), /tamaño permitido/)
   assert.throws(() => readBoardSaveResponse({ ...response, operationId: '' }))
+})
+
+test('trash contracts validate intent, dates, identities and revisions while exposing only public fields', () => {
+  const command = { type: 'delete' as const, operationId: 'delete-1', epoch: 'initial', entryId: 'entry-1', expectedRevision: 1 }
+  assert.deepEqual(readBoardEntryMutationCommand(command), command)
+  assert.equal(readBoardEntryMutationCommand({ ...command, type: 'restore' }).type, 'restore')
+  for (const changes of [{ type: 'save' }, { expectedRevision: null }, { expectedRevision: 0 }, { entryId: '../unsafe' }, { quotation: {} }, { epoch: 'bad' }]) {
+    assert.throws(() => readBoardEntryMutationCommand({ ...command, ...changes }))
+  }
+  const saved = entry()
+  const summary = { ...summarizeBoardEntry(saved), revision: 2, deletedAt: date, expiresAt: '2026-12-04T12:00:00.000Z' }
+  const response = readBoardEntryMutationResponse({ type: 'delete', epoch: 'initial', operationId: 'delete-1', entry: { ...summary, quotation: saved.quotation, lastOperationHash: saved.lastOperationHash } })
+  assert.deepEqual(response, { type: 'delete', epoch: 'initial', operationId: 'delete-1', entry: summary })
+  assert.deepEqual(readBoardEntryMutationResponse({ type: 'restore', epoch: 'initial', operationId: 'restore-1', entry: saved }), {
+    type: 'restore', epoch: 'initial', operationId: 'restore-1', entry: toPublicBoardEntry(saved),
+  })
+  const list = { epoch: 'initial', revision: 2, categories: [{ id: 'audio', name: 'Audio' }], entries: [], trash: [summary] }
+  assert.deepEqual(readBoardListResponse(list), list)
+  assert.throws(() => readBoardListResponse({ ...list, entries: [summarizeBoardEntry(saved)] }))
+  for (const changes of [{ deletedAt: 'invalid' }, { expiresAt: date }, { revision: 0 }, { categoryId: 'missing' }]) {
+    assert.throws(() => readBoardListResponse({ ...list, trash: [{ ...summary, ...changes }] }))
+  }
+  assert.throws(() => readBoardEntryMutationResponse({ ...response, type: 'purge' }))
 })

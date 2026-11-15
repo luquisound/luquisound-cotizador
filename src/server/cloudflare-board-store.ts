@@ -1,10 +1,12 @@
 import { calculateQuotation } from '../features/quotation/calculation.ts'
 import {
-  BOARD_MAX_BYTES, BOARD_MAX_ENTRIES, readBoardListResponse, toPublicBoardEntry,
+  BOARD_MAX_BYTES, BOARD_MAX_ENTRIES, BOARD_TRASH_RETENTION_DAYS, readBoardListResponse,
+  readBoardTrashEntrySummary, summarizeBoardEntry, toPublicBoardEntry,
 } from '../features/quotation-board/board-contract.ts'
 import type { BoardCategory, BoardEntry } from '../features/quotation-board/board-types.ts'
 import type {
-  BoardDetailResponse, BoardListResponse, BoardSaveCommand, BoardSaveResponse, SharedBoardEntry,
+  BoardDetailResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardListResponse,
+  BoardSaveCommand, BoardSaveResponse, BoardTrashEntrySummary, SharedBoardEntry,
 } from '../features/quotation-board/shared-board-types.ts'
 
 export const D1_BOARD_ENTRY_MAX_BYTES = 256 * 1024
@@ -51,12 +53,19 @@ interface SummaryRecord {
   id: string; name: string; category_id: string | null; revision: number; updated_at: string
   title: string; subtitle: string; pending: number
 }
+interface TrashRecord extends EntryRecord {
+  id: string; revision: number; deleted_at: string; expires_at: string
+  last_operation_id: string; last_operation_hash: string
+}
+interface TrashSummaryRecord extends SummaryRecord { deleted_at: string; expires_at: string }
 
 const metaSql = 'SELECT epoch, revision, entry_count, category_count, entry_bytes, category_bytes FROM quotation_board_meta WHERE id = 1'
 const categoriesSql = 'SELECT id, name, name_key, json_bytes FROM quotation_board_categories ORDER BY name_key, id'
 const summarySql = 'SELECT id, name, category_id, revision, updated_at, title, subtitle, pending FROM quotation_board_entries ORDER BY updated_at DESC, id'
 const entrySql = 'SELECT entry_json, json_bytes FROM quotation_board_entries WHERE id = ?'
 const operationSql = 'SELECT entry_json, json_bytes FROM quotation_board_entries WHERE last_operation_id = ?'
+const trashSql = 'SELECT id, revision, deleted_at, expires_at, last_operation_id, last_operation_hash, entry_json, json_bytes FROM quotation_board_trash WHERE id = ?'
+const trashOperationSql = 'SELECT id, revision, deleted_at, expires_at, last_operation_id, last_operation_hash, entry_json, json_bytes FROM quotation_board_trash WHERE last_operation_id = ?'
 const guardSql = 'EXISTS (SELECT 1 FROM quotation_board_meta WHERE id = 1 AND write_token = ?)'
 const bytes = (value: string): number => new TextEncoder().encode(value).byteLength
 const categoryKey = (value: string): string => value.normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase('es-AR')
@@ -101,20 +110,42 @@ function canonicalBoardBytes(meta: Metadata, revision: number, entryCount: numbe
     + entryBytes + categoryBytes + Math.max(0, entryCount - 1) + Math.max(0, categoryCount - 1)
 }
 
+function trashEntry(record: TrashRecord): { entry: SharedBoardEntry; summary: BoardTrashEntrySummary } {
+  const entry = readEntry(record)
+  if (entry.id !== record.id || record.revision !== entry.revision + 1
+    || !Number.isSafeInteger(record.revision)
+    || !/^[A-Za-z0-9_-]{1,128}$/.test(record.last_operation_id)
+    || !/^[a-f\d]{64}$/.test(record.last_operation_hash)) return fail()
+  const summary = { ...summarizeBoardEntry(entry), revision: record.revision, deletedAt: record.deleted_at, expiresAt: record.expires_at }
+  return { entry, summary: readBoardTrashEntrySummary(summary) }
+}
+
+async function commandHash(command: BoardSaveCommand | BoardEntryMutationCommand): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(command)))
+  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('')
+}
+
 export function createD1BoardRepository(database: D1BoardDatabase) {
-  async function list(): Promise<BoardListResponse> {
+  async function list(now: Date = new Date()): Promise<BoardListResponse> {
     const result = await database.batch([
       database.prepare(metaSql), database.prepare(categoriesSql), database.prepare(summarySql),
+      database.prepare('SELECT id, name, category_id, revision, updated_at, title, subtitle, pending, deleted_at, expires_at FROM quotation_board_trash WHERE expires_at > ? ORDER BY deleted_at DESC, id').bind(now.toISOString()),
     ])
     const meta = metadata(rows(result[0])[0] as unknown as Metadata | undefined)
     const categories = rows(result[1]) as unknown as CategoryRecord[]
     const summaries = rows(result[2]) as unknown as SummaryRecord[]
+    const trash = rows(result[3]) as unknown as TrashSummaryRecord[]
     if (summaries.length !== meta.entry_count || categories.length !== meta.category_count) return fail()
     return readBoardListResponse({
       epoch: meta.epoch, revision: meta.revision, categories: categories.map(({ id, name }) => ({ id, name })),
       entries: summaries.map((entry) => ({
         id: entry.id, name: entry.name, categoryId: entry.category_id, revision: entry.revision,
         updatedAt: entry.updated_at, title: entry.title, subtitle: entry.subtitle, pending: entry.pending === 1,
+      })),
+      trash: trash.map((entry) => ({
+        id: entry.id, name: entry.name, categoryId: entry.category_id, revision: entry.revision,
+        updatedAt: entry.updated_at, title: entry.title, subtitle: entry.subtitle, pending: entry.pending === 1,
+        deletedAt: entry.deleted_at, expiresAt: entry.expires_at,
       })),
     })
   }
@@ -130,13 +161,14 @@ export function createD1BoardRepository(database: D1BoardDatabase) {
   }
 
   async function save(command: BoardSaveCommand, now: Date, createId: () => string = () => crypto.randomUUID()): Promise<BoardSaveResponse> {
-    const hashBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(command)))
-    const hash = Array.from(new Uint8Array(hashBytes), (value) => value.toString(16).padStart(2, '0')).join('')
+    const hash = await commandHash(command)
     const timestamp = now.toISOString()
     for (let attempt = 0; attempt < 3; attempt++) {
       const result = await database.batch([
         database.prepare(metaSql), database.prepare(categoriesSql), database.prepare(entrySql).bind(command.entryId),
         database.prepare(operationSql).bind(command.operationId),
+        database.prepare('SELECT id FROM quotation_board_deleted_ids WHERE id = ?').bind(command.entryId),
+        database.prepare(trashOperationSql).bind(command.operationId),
       ])
       const meta = metadata(rows(result[0])[0] as unknown as Metadata | undefined)
       if (meta.epoch !== command.epoch) return fail('conflict')
@@ -144,11 +176,13 @@ export function createD1BoardRepository(database: D1BoardDatabase) {
       const record = (rows(result[2]) as unknown as EntryRecord[])[0]
       const existing = record ? readEntry(record) : undefined
       const operation = (rows(result[3]) as unknown as EntryRecord[])[0]
+      if (rows(result[5]).length > 0) return fail('conflict')
       if (operation) {
         const previous = readEntry(operation)
         if (previous.id !== command.entryId || previous.lastOperationHash !== hash) return fail('conflict')
         return { epoch: meta.epoch, entry: publicEntry(previous), operationId: command.operationId }
       }
+      if (command.mode === 'new' && rows(result[4]).length > 0) return fail('conflict')
       if (command.mode === 'new' ? existing !== undefined : existing === undefined || existing.revision !== command.expectedRevision) return fail('conflict')
       const name = command.newCategoryName
       if (name !== undefined && categories.some((category) => category.name_key === categoryKey(name))) return fail('category-exists')
@@ -174,6 +208,7 @@ export function createD1BoardRepository(database: D1BoardDatabase) {
       const token = crypto.randomUUID()
       const statements = [database.prepare(`UPDATE quotation_board_meta SET revision = revision + 1, entry_count = ?, category_count = ?, entry_bytes = ?, category_bytes = ?, write_token = ? WHERE id = 1 AND epoch = ? AND revision = ?`)
         .bind(nextEntries, nextCategories, nextEntryBytes, nextCategoryBytes, token, meta.epoch, meta.revision)]
+      statements.push(database.prepare(`DELETE FROM quotation_board_trash WHERE expires_at <= ? AND ${guardSql}`).bind(timestamp, token))
       if (category) statements.push(database.prepare(`INSERT INTO quotation_board_categories (id, name, name_key, json_bytes) SELECT ?, ?, ?, ? WHERE ${guardSql}`)
         .bind(category.id, category.name, categoryKey(category.name), categoryBytes, token))
       if (existing) statements.push(database.prepare(`INSERT INTO quotation_board_versions (board_epoch, board_revision, entry_id, entry_revision, snapshot_json, category_json, archived_at) SELECT ?, ?, e.id, e.revision, e.entry_json, CASE WHEN c.id IS NULL THEN NULL ELSE json_object('id', c.id, 'name', c.name) END, ? FROM quotation_board_entries e LEFT JOIN quotation_board_categories c ON c.id = e.category_id WHERE e.id = ? AND ${guardSql}`)
@@ -201,5 +236,101 @@ export function createD1BoardRepository(database: D1BoardDatabase) {
     return fail('conflict')
   }
 
-  return { list, detail, save }
+  async function mutate(command: BoardEntryMutationCommand, now: Date): Promise<BoardEntryMutationResponse> {
+    const hash = await commandHash(command)
+    const timestamp = now.toISOString()
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const result = await database.batch([
+        database.prepare(metaSql), database.prepare(entrySql).bind(command.entryId), database.prepare(trashSql).bind(command.entryId),
+        database.prepare(operationSql).bind(command.operationId), database.prepare(trashOperationSql).bind(command.operationId),
+        database.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(json_bytes), 0) AS bytes FROM quotation_board_trash WHERE expires_at > ?').bind(timestamp),
+      ])
+      const meta = metadata(rows(result[0])[0] as unknown as Metadata | undefined)
+      if (meta.epoch !== command.epoch) return fail('conflict')
+      const activeRecord = (rows(result[1]) as unknown as EntryRecord[])[0]
+      const deletedRecord = (rows(result[2]) as unknown as TrashRecord[])[0]
+      const activeOperation = (rows(result[3]) as unknown as EntryRecord[])[0]
+      const deletedOperation = (rows(result[4]) as unknown as TrashRecord[])[0]
+      if (activeOperation || deletedOperation) {
+        if (command.type === 'restore' && activeOperation && !deletedOperation) {
+          const entry = readEntry(activeOperation)
+          if (entry.id === command.entryId && entry.lastOperationHash === hash) {
+            return { type: 'restore', epoch: meta.epoch, operationId: command.operationId, entry: publicEntry(entry) }
+          }
+        }
+        if (command.type === 'delete' && deletedOperation && !activeOperation && deletedOperation.expires_at > timestamp) {
+          const { summary } = trashEntry(deletedOperation)
+          if (summary.id === command.entryId && deletedOperation.last_operation_hash === hash) {
+            return { type: 'delete', epoch: meta.epoch, operationId: command.operationId, entry: summary }
+          }
+        }
+        return fail('conflict')
+      }
+      if (command.type === 'delete' ? !activeRecord || deletedRecord !== undefined : activeRecord !== undefined
+        || !deletedRecord || deletedRecord.expires_at <= timestamp) return fail('conflict')
+      const original = command.type === 'delete' ? readEntry(activeRecord!) : trashEntry(deletedRecord!).entry
+      const currentRevision = command.type === 'delete' ? original.revision : deletedRecord!.revision
+      if (original.id !== command.entryId || currentRevision !== command.expectedRevision) return fail('conflict')
+      const nextRevision = currentRevision + 1
+      if (!Number.isSafeInteger(nextRevision) || !Number.isSafeInteger(meta.revision + 1)) return fail('capacity')
+      const restored: SharedBoardEntry = {
+        ...original, revision: nextRevision, updatedAt: timestamp, lastOperationId: command.operationId, lastOperationHash: hash,
+      }
+      const entryJson = command.type === 'delete' ? activeRecord!.entry_json : JSON.stringify(restored)
+      const entryBytes = bytes(entryJson)
+      const nextEntries = meta.entry_count + (command.type === 'delete' ? -1 : 1)
+      const nextBytes = meta.entry_bytes + (command.type === 'delete' ? -activeRecord!.json_bytes : entryBytes)
+      const totals = rows(result[5])[0] as unknown as { count: number; bytes: number }
+      if (entryBytes > D1_BOARD_ENTRY_MAX_BYTES || nextEntries > BOARD_MAX_ENTRIES
+        || canonicalBoardBytes(meta, meta.revision + 1, nextEntries, meta.category_count, nextBytes, meta.category_bytes) > BOARD_MAX_BYTES
+        || (command.type === 'delete' && (totals.count >= BOARD_MAX_ENTRIES || totals.bytes + entryBytes > BOARD_MAX_BYTES))) return fail('capacity')
+      const token = crypto.randomUUID()
+      const statements = [database.prepare('UPDATE quotation_board_meta SET revision = revision + 1, entry_count = ?, entry_bytes = ?, write_token = ? WHERE id = 1 AND epoch = ? AND revision = ?')
+        .bind(nextEntries, nextBytes, token, meta.epoch, meta.revision)]
+      statements.push(database.prepare(`DELETE FROM quotation_board_trash WHERE expires_at <= ? AND ${guardSql}`).bind(timestamp, token))
+      let response: BoardEntryMutationResponse
+      if (command.type === 'delete') {
+        const expiresAt = new Date(now.getTime() + BOARD_TRASH_RETENTION_DAYS * 86400000).toISOString()
+        const summary = { ...summarizeBoardEntry(original), revision: nextRevision, deletedAt: timestamp, expiresAt }
+        statements.push(database.prepare(`INSERT INTO quotation_board_deleted_ids (id) SELECT ? WHERE ${guardSql} ON CONFLICT(id) DO NOTHING`).bind(original.id, token))
+        statements.push(database.prepare(`INSERT INTO quotation_board_trash (id, name, category_id, revision, updated_at, title, subtitle, pending, deleted_at, expires_at, last_operation_id, last_operation_hash, entry_json, json_bytes) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guardSql}`)
+          .bind(original.id, original.name, original.categoryId, nextRevision, original.updatedAt, original.quotation.title, original.quotation.subtitle,
+            summary.pending ? 1 : 0, timestamp, expiresAt, command.operationId, hash, entryJson, entryBytes, token))
+        statements.push(database.prepare(`DELETE FROM quotation_board_entries WHERE id = ? AND ${guardSql}`).bind(original.id, token))
+        response = { type: 'delete', epoch: meta.epoch, operationId: command.operationId, entry: summary }
+      } else {
+        statements.push(database.prepare(`INSERT INTO quotation_board_entries (id, name, category_id, revision, updated_at, title, subtitle, pending, last_operation_id, last_operation_hash, entry_json, json_bytes) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guardSql}`)
+          .bind(restored.id, restored.name, restored.categoryId, restored.revision, restored.updatedAt, restored.quotation.title, restored.quotation.subtitle,
+            calculateQuotation(restored.quotation).canExport ? 0 : 1, command.operationId, hash, entryJson, entryBytes, token))
+        statements.push(database.prepare(`DELETE FROM quotation_board_trash WHERE id = ? AND ${guardSql}`).bind(restored.id, token))
+        response = { type: 'restore', epoch: meta.epoch, operationId: command.operationId, entry: publicEntry(restored) }
+      }
+      try {
+        const written = await database.batch(statements)
+        if (!written.every((item) => item.success)) return fail()
+        if (written[0]?.meta.changes === 1) return response
+      } catch {
+        // Resolve a committed write whose response was lost without repeating SQL blindly.
+        const confirmed = await database.batch([
+          database.prepare(metaSql), command.type === 'delete' ? database.prepare(trashOperationSql).bind(command.operationId) : database.prepare(operationSql).bind(command.operationId),
+        ])
+        const actualMeta = metadata(rows(confirmed[0])[0] as unknown as Metadata | undefined)
+        if (actualMeta.epoch !== command.epoch) return fail('conflict')
+        const record = rows(confirmed[1])[0]
+        if (!record) return fail()
+        if (command.type === 'delete') {
+          const deleted = record as unknown as TrashRecord
+          const { summary } = trashEntry(deleted)
+          if (summary.id !== command.entryId || deleted.last_operation_hash !== hash || deleted.expires_at <= timestamp) return fail('conflict')
+          return { type: 'delete', epoch: actualMeta.epoch, operationId: command.operationId, entry: summary }
+        }
+        const entry = readEntry(record as unknown as EntryRecord)
+        if (entry.id !== command.entryId || entry.lastOperationHash !== hash) return fail('conflict')
+        return { type: 'restore', epoch: actualMeta.epoch, operationId: command.operationId, entry: publicEntry(entry) }
+      }
+    }
+    return fail('conflict')
+  }
+
+  return { list, detail, save, mutate }
 }

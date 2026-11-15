@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createQuotation, createRow } from '../src/features/quotation/model.ts'
 import { BOARD_MAX_BYTES, BOARD_REQUEST_MAX_BYTES } from '../src/features/quotation-board/board-contract.ts'
 import { BoardClientError, createBoardClient } from '../src/features/quotation-board/board-client.ts'
-import type { BoardSaveCommand, BoardSaveResponse } from '../src/features/quotation-board/shared-board-types.ts'
+import type { BoardEntryMutationCommand, BoardEntryMutationResponse, BoardSaveCommand, BoardSaveResponse } from '../src/features/quotation-board/shared-board-types.ts'
 
 function command(): BoardSaveCommand {
   return {
@@ -46,7 +46,7 @@ test('board reads use relative same-origin uncached JSON requests and validated 
     calls.push({ url: String(input), init })
     return json(list)
   })
-  assert.deepEqual(await client.listBoard(), list)
+  assert.deepEqual(await client.listBoard(), { ...list, trash: [] })
   assert.equal(calls[0]!.url, '/api/quotation-board')
   assert.equal(calls[0]!.init?.method, 'GET')
   assert.equal(calls[0]!.init?.credentials, 'same-origin')
@@ -317,5 +317,41 @@ test('malformed or stalled error details preserve the definite HTTP rejection', 
       status, headers: { 'content-type': 'application/json' },
     }), { timeoutMs: 10 })
     await assert.rejects(client.saveBoardEntry(command()), assertCommitState(expected, false))
+  }
+})
+
+function mutationResponse(input: BoardEntryMutationCommand): BoardEntryMutationResponse {
+  const entry = { ...saved(command()).entry, id: input.entryId, revision: input.expectedRevision + 1 }
+  return input.type === 'restore'
+    ? { type: 'restore', epoch: input.epoch, operationId: input.operationId, entry }
+    : { type: 'delete', epoch: input.epoch, operationId: input.operationId, entry: {
+      id: entry.id, name: entry.name, categoryId: entry.categoryId, revision: entry.revision,
+      updatedAt: entry.updatedAt, title: entry.quotation.title, subtitle: entry.quotation.subtitle, pending: false,
+      deletedAt: '2026-11-15T15:00:00.000Z', expiresAt: '2026-12-15T15:00:00.000Z',
+    } }
+}
+
+test('delete and restore send guarded commands and validate their exact acknowledgements', async () => {
+  for (const type of ['delete', 'restore'] as const) {
+    const value: BoardEntryMutationCommand = { type, epoch: 'initial', operationId: `operation-${type}`, entryId: 'synthetic-entry', expectedRevision: 4 }
+    const expected = mutationResponse(value)
+    const client = createBoardClient(async (url, init) => {
+      assert.equal(url, '/api/quotation-board')
+      assert.equal(init?.method, 'POST')
+      assert.equal(init?.credentials, 'same-origin')
+      assert.deepEqual(JSON.parse(String(init?.body)), value)
+      return json(expected)
+    })
+    assert.deepEqual(await client.mutateBoardEntry(value), expected)
+    for (const override of [
+      { operationId: 'different-operation' }, { epoch: crypto.randomUUID() },
+      { entry: { ...expected.entry, id: 'different-entry' } },
+      { entry: { ...expected.entry, revision: 9 } },
+    ]) {
+      await assert.rejects(createBoardClient(async () => json({ ...expected, ...override })).mutateBoardEntry(value), assertCommitState('invalid', true))
+    }
+    await assert.rejects(createBoardClient(async () => json({}, 409)).mutateBoardEntry(value), assertCommitState('conflict', false))
+    await assert.rejects(createBoardClient(async () => json({}, 404)).mutateBoardEntry(value), assertCommitState('not-found', false))
+    await assert.rejects(createBoardClient(async () => { throw new Error('Synthetic lost response') }).mutateBoardEntry(value), assertCommitState('network', true))
   }
 })

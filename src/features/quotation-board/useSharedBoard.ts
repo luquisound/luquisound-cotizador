@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { calculateQuotation } from '../quotation/calculation.ts'
 import { BoardClientError, createBoardClient } from './board-client.ts'
 import type { BoardEntry } from './board-types.ts'
-import type { BoardDetailResponse, BoardEntrySummary, BoardListResponse, BoardSaveCommand, BoardSaveResponse } from './shared-board-types.ts'
+import type { BoardDetailResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardEntrySummary, BoardListResponse, BoardSaveCommand, BoardSaveResponse } from './shared-board-types.ts'
 
 interface DetailRequest {
   epoch: string | null
@@ -78,6 +78,9 @@ export function useSharedBoard({ enabled }: { enabled: boolean }) {
       }),
     }
     const revisions = new Map(next.entries.map((item) => [item.id, item.revision]))
+    for (const [id, request] of detailRequests.current) {
+      if (!revisions.has(id)) request.controller.abort()
+    }
     for (const [id, cached] of entriesRef.current) {
       if (revisions.get(id) !== cached.revision) entriesRef.current.delete(id)
     }
@@ -139,6 +142,7 @@ export function useSharedBoard({ enabled }: { enabled: boolean }) {
         return { epoch: received.epoch, entry: latest }
       }
       const currentSummary = listRef.current?.entries.find((entry) => entry.id === entryId)
+      if (listRef.current && !currentSummary) throw new BoardClientError('not-found')
       if (currentSummary && currentSummary.revision > received.entry.revision) throw new BoardClientError('conflict')
       cacheEpoch.current = received.epoch
       entriesRef.current.set(entryId, received.entry)
@@ -174,9 +178,11 @@ export function useSharedBoard({ enabled }: { enabled: boolean }) {
       const currentList = listRef.current
       const cached = entriesRef.current.get(received.entry.id)
       const latestSummary = currentList?.entries.find((entry) => entry.id === received.entry.id)
+      const deleted = currentList?.trash?.find((entry) => entry.id === received.entry.id)
       if ((currentList !== null && currentList.epoch !== received.epoch)
         || (cacheEpoch.current === received.epoch && cached && cached.revision > received.entry.revision)
-        || (latestSummary && latestSummary.revision > received.entry.revision)) {
+        || (latestSummary && latestSummary.revision > received.entry.revision)
+        || (deleted && deleted.revision >= received.entry.revision)) {
         throw new BoardClientError('conflict')
       }
       mutationSequence.current += 1
@@ -206,6 +212,48 @@ export function useSharedBoard({ enabled }: { enabled: boolean }) {
       // Confirmation is durable even if this follow-up list read fails.
       void refresh()
       return received
+    } finally {
+      saveRequests.current.delete(controller)
+    }
+  }, [client, invalidateListRequest, publishEntries, refresh])
+
+  const mutate = useCallback(async (command: BoardEntryMutationCommand): Promise<BoardEntryMutationResponse> => {
+    const controller = new AbortController()
+    saveRequests.current.add(controller)
+    mutationSequence.current += 1
+    invalidateListRequest()
+    try {
+      const received = await client.mutateBoardEntry(command, controller.signal)
+      if (!mounted.current || controller.signal.aborted) throw abortError()
+      const current = listRef.current
+      const latest = [...(current?.entries ?? []), ...(current?.trash ?? [])].find((entry) => entry.id === received.entry.id)
+      if ((current && current.epoch !== received.epoch) || (latest && latest.revision > received.entry.revision)) {
+        throw new BoardClientError('conflict')
+      }
+      mutationSequence.current += 1
+      invalidateListRequest()
+      detailRequests.current.get(received.entry.id)?.controller.abort()
+      entriesRef.current.delete(received.entry.id)
+      if (received.type === 'restore') entriesRef.current.set(received.entry.id, received.entry)
+      publishEntries()
+      if (current?.epoch === received.epoch) {
+        const next: BoardListResponse = {
+          ...current,
+          entries: current.entries.filter((entry) => entry.id !== received.entry.id),
+          trash: (current.trash ?? []).filter((entry) => entry.id !== received.entry.id),
+        }
+        if (received.type === 'delete') next.trash = [received.entry, ...(next.trash ?? [])]
+        else next.entries = [summary(received.entry), ...next.entries]
+        listRef.current = next
+        setList(next)
+      }
+      setError(null)
+      void refresh()
+      return received
+    } catch (cause: unknown) {
+      // A lost response may have committed; refresh the view without replaying a write.
+      void refresh()
+      throw cause
     } finally {
       saveRequests.current.delete(controller)
     }
@@ -243,5 +291,5 @@ export function useSharedBoard({ enabled }: { enabled: boolean }) {
     }
   }, [enabled, refresh])
 
-  return { list, entries, loading, error, refresh, loadEntry, save, previewErrors, loadingEntries }
+  return { list, entries, loading, error, refresh, loadEntry, save, mutate, previewErrors, loadingEntries }
 }

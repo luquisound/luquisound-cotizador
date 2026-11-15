@@ -1,5 +1,5 @@
-import { readBoardSaveCommand } from '../features/quotation-board/board-contract.ts'
-import type { BoardSaveCommand } from '../features/quotation-board/shared-board-types.ts'
+import { readBoardEntryMutationCommand, readBoardSaveCommand } from '../features/quotation-board/board-contract.ts'
+import type { BoardEntryMutationCommand, BoardSaveCommand } from '../features/quotation-board/shared-board-types.ts'
 import { createD1BoardRepository, D1_BOARD_ENTRY_MAX_BYTES, D1BoardError, type D1BoardDatabase } from './cloudflare-board-store.ts'
 
 export const D1_BOARD_REQUEST_MAX_BYTES = D1_BOARD_ENTRY_MAX_BYTES + 4096
@@ -24,7 +24,7 @@ function response(value: unknown, status = 200): Response {
   })
 }
 
-async function readCommand(request: Request): Promise<BoardSaveCommand> {
+async function readCommand(request: Request): Promise<BoardSaveCommand | BoardEntryMutationCommand> {
   if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(request.headers.get('content-type') ?? '')) throw new RequestError(415, 'media-type')
   const length = request.headers.get('content-length')
   if (length !== null && !/^\d+$/.test(length)) throw new RequestError(400, 'invalid')
@@ -51,7 +51,9 @@ async function readCommand(request: Request): Promise<BoardSaveCommand> {
     }
     text += decoder.decode()
     if (length !== null && byteCount !== Number(length)) throw new RequestError(400, 'invalid')
-    return readBoardSaveCommand(JSON.parse(text) as unknown)
+    const value: unknown = JSON.parse(text)
+    return typeof value === 'object' && value !== null && 'type' in value && value.type !== 'save'
+      ? readBoardEntryMutationCommand(value) : readBoardSaveCommand(value)
   } catch (error) {
     void reader.cancel().catch(() => undefined)
     if (error instanceof RequestError) throw error
@@ -65,7 +67,7 @@ async function readCommand(request: Request): Promise<BoardSaveCommand> {
 const messages: Record<D1BoardError['code'], string> = {
   conflict: 'El presupuesto o el tablero cambió. Conservá tu edición y revisá la versión actual.',
   storage: 'No se pudo acceder al tablero compartido. Conservá tu edición y volvé a intentar.',
-  capacity: 'El presupuesto supera 256 KiB o el tablero alcanzó sus límites. Conservá tu edición.',
+  capacity: 'El presupuesto supera 256 KiB o el tablero o la papelera alcanzó sus límites. Conservá tu edición.',
   'category-exists': 'Ya existe una categoría con ese nombre. Seleccionala para guardar el presupuesto.',
   'category-missing': 'La categoría seleccionada ya no está disponible. Elegí otra categoría.',
   'not-found': 'Este presupuesto ya no está disponible en el tablero.',
@@ -90,8 +92,10 @@ export async function serveCloudflareQuotationBoard(
       if (request.headers.get('origin') !== url.origin || (site !== null && site !== 'same-origin' && site !== 'none')) throw new RequestError(403, 'origin')
     }
     const repository = createD1BoardRepository(database)
-    if (request.method === 'GET') return response(entryId === null ? await repository.list() : await repository.detail(entryId))
-    return response(await repository.save(await readCommand(request), (dependencies.now ?? (() => new Date()))(), dependencies.createId))
+    const now = (dependencies.now ?? (() => new Date()))()
+    if (request.method === 'GET') return response(entryId === null ? await repository.list(now) : await repository.detail(entryId))
+    const command = await readCommand(request)
+    return response(command.type === 'save' ? await repository.save(command, now, dependencies.createId) : await repository.mutate(command, now))
   } catch (error) {
     if (error instanceof RequestError) return response({ error: error.code, message: error.status === 413 ? messages.capacity : 'La solicitud del tablero no es válida. Tu presupuesto se conserva.' }, error.status)
     if (error instanceof D1BoardError) {

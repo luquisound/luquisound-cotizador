@@ -15,8 +15,11 @@ discount on selected equipment, recovery of one current
 quotation, and deterministic PNG download or file sharing. An opt-in private
 shared board is implemented for explicit named saves, opening, replacement and
 save-as-new with optional categories. The selected host is Cloudflare Workers
-Free with D1 Free and a shared user-chosen password. Browser WebCrypto derives a
-credential with PBKDF2-SHA256 before server-side verification.
+Free. Confirmed deletion moves entries to a visible 30-day trash; restoration
+preserves their identity, category and complete quotation. Both actions require
+the selected revision and board epoch, preserve the open working copy and block
+stale writes. The host uses D1 Free and a shared user-chosen password. Browser
+WebCrypto derives a credential with PBKDF2-SHA256 before server-side verification.
 The selected login creates a server-signed, remembered browser session for 30 days;
 it does not depend on Google or Cloudflare Zero Trust. The canonical host at
 `cotizador.luquisound.com` is operational with verified password/session protection

@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { calculateQuotation } from '../quotation/calculation'
 import { BoardQuotationThumbnail } from './BoardQuotationThumbnail'
+import { BoardEntryActionDialog } from './BoardEntryActionDialog'
 import type { BoardCardEntry, BoardCategory } from './board-types'
+import type { BoardEntryMutationCommand, BoardTrashEntrySummary } from './shared-board-types'
 import './board-screen.css'
 
 interface BoardScreenProps {
@@ -17,6 +19,10 @@ interface BoardScreenProps {
   onRefresh?: () => void
   onLoadPreview?: (id: string) => Promise<unknown>
   previewErrors?: ReadonlySet<string>
+  epoch?: string
+  trash?: readonly BoardTrashEntrySummary[]
+  actionsDisabled?: boolean
+  onMutate?: (command: BoardEntryMutationCommand) => Promise<unknown>
 }
 
 const dateFormatter = new Intl.DateTimeFormat('es-AR', {
@@ -57,9 +63,15 @@ function EntryPreview({ entry, failed, onLoad }: {
 export function BoardScreen({
   categories, entries, activeEntryId, onOpen, onBack, onNew, loading = false, error,
   openingEntryId, onRefresh, onLoadPreview, previewErrors,
+  epoch, trash = [], actionsDisabled = false, onMutate,
 }: BoardScreenProps) {
   const [query, setQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [showTrash, setShowTrash] = useState(false)
+  const [action, setAction] = useState<{ command: BoardEntryMutationCommand; name: string } | null>(null)
+  const [notice, setNotice] = useState('')
+  const actionTrigger = useRef<HTMLElement | null>(null)
+  const trashButton = useRef<HTMLButtonElement>(null)
   const searchId = useId()
   const categoryId = useId()
   const headingId = useId()
@@ -89,6 +101,25 @@ export function BoardScreen({
     setCategoryFilter('')
   }
 
+  function chooseAction(type: BoardEntryMutationCommand['type'], entry: { id: string; name: string; revision: number }) {
+    if (!epoch || !onMutate || actionsDisabled) return
+    actionTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    actionTrigger.current?.closest('details')?.removeAttribute('open')
+    setNotice('')
+    setAction({ name: entry.name, command: {
+      type, operationId: crypto.randomUUID(), epoch, entryId: entry.id, expectedRevision: entry.revision,
+    } })
+  }
+
+  function closeAction() {
+    setAction(null)
+    window.requestAnimationFrame(() => {
+      const trigger = actionTrigger.current
+      const target = trigger?.isConnected ? trigger.closest('details')?.querySelector('summary') ?? trigger : trashButton.current
+      target?.focus()
+    })
+  }
+
   return (
     <main className="quotation-board" aria-labelledby={headingId}>
       <header className="board-heading">
@@ -100,12 +131,16 @@ export function BoardScreen({
         <div className="board-heading-actions">
           <button type="button" className="button secondary" onClick={onBack}>Volver al presupuesto</button>
           <button type="button" className="button primary" onClick={onNew}>Nuevo presupuesto</button>
+          <button ref={trashButton} type="button" className="button secondary" aria-pressed={showTrash} onClick={() => { setShowTrash(!showTrash); setNotice('') }}>{showTrash ? 'Ver presupuestos' : `Papelera (${trash.length})`}</button>
         </div>
       </header>
 
       {loading && <p className="board-service-notice" role="status">Cargando tablero…</p>}
       {error && <div className="board-service-notice" role="alert"><p>{error}</p>{onRefresh && <button className="button secondary" type="button" onClick={onRefresh} disabled={loading}>Reintentar</button>}</div>}
+      {notice && <p className="board-service-notice" role="status">{notice}</p>}
+      {actionsDisabled && <p className="board-service-notice">Confirmá el guardado pendiente antes de eliminar o restaurar presupuestos.</p>}
 
+      <div hidden={showTrash}>
       <div className="board-toolbar">
         <div className="board-search-field">
           <label htmlFor={searchId}>Buscar presupuesto</label>
@@ -139,6 +174,10 @@ export function BoardScreen({
                       <span className="board-entry-open-label">{openingEntryId === entry.id ? 'Abriendo…' : 'Abrir presupuesto'}</span>
                     </div>
                     <button type="button" className="board-entry-open" disabled={openingEntryId != null} onClick={() => onOpen(entry.id)} aria-label={`Abrir ${entry.name}${pending ? ', por completar' : ''}${active ? ', en edición' : ''}`} />
+                    {onMutate && <details className="board-entry-menu">
+                      <summary aria-label={`Opciones de ${entry.name}`}>⋯</summary>
+                      <button className="button secondary" type="button" disabled={actionsDisabled || openingEntryId != null || !epoch} onClick={() => chooseAction('delete', entry)}>Eliminar presupuesto</button>
+                    </details>}
                   </li>
                 )
               })}
@@ -156,6 +195,24 @@ export function BoardScreen({
             : <button type="button" className="button secondary" onClick={clearFilters}>Limpiar filtros</button>}
         </div>
       )}
+      </div>
+      {showTrash && <section className="board-trash" aria-label="Papelera">
+        <h2>Papelera</h2>
+        <p>Los presupuestos eliminados se pueden restaurar durante 30 días.</p>
+        {trash.length === 0 ? <p className="board-empty">La papelera está vacía.</p> : <ul className="board-trash-list">
+          {trash.toSorted((left, right) => right.deletedAt.localeCompare(left.deletedAt)).map((entry) => <li key={entry.id}>
+            <div><h3>{entry.name}</h3><p>{entry.title}</p><p>Eliminado el {dateFormatter.format(new Date(entry.deletedAt))}. Disponible hasta el {dateFormatter.format(new Date(entry.expiresAt))}.</p></div>
+            <button className="button secondary" type="button" aria-label={`Restaurar ${entry.name}`} disabled={actionsDisabled || !epoch || !onMutate} onClick={() => chooseAction('restore', entry)}>Restaurar</button>
+          </li>)}
+        </ul>}
+      </section>}
+      {action && onMutate && <BoardEntryActionDialog
+        key={action.command.operationId} command={action.command} name={action.name} onClose={closeAction}
+        onRefresh={() => onRefresh?.()} onMutate={async (command) => {
+          await onMutate(command)
+          setNotice(command.type === 'delete' ? 'Presupuesto enviado a la papelera. Tu copia abierta se conserva.' : 'Presupuesto restaurado en el tablero.')
+        }}
+      />}
     </main>
   )
 }

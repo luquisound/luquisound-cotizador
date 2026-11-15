@@ -43,6 +43,8 @@ Existing Figma budgets are not imported automatically.
   preserving existing local products and approved prices.
 - Opt-in private shared-board saving/opening with an internal name, optional
   category, explicit replacement or save-as-new, and conflict detection.
+- Confirmed shared-entry deletion, a visible 30-day trash and explicit restoration
+  with revision checks across devices, preserving the open working quotation.
 - PNG image with only the graphic quotation, plus browser file sharing or download.
 
 Without the configured common catalogue service, a new browser starts empty.
@@ -623,6 +625,12 @@ current quotation, offering save/continue/cancel before unsaved work or an
 unreadable recovery record is replaced. It preserves the catalogue, approved
 prices and legacy workspace key. The shared board supports named complete or
 partial snapshots, optional categories, opening, replacement and save-as-new.
+Each card offers confirmed deletion through its options menu. The visible trash
+retains full snapshots for 30 days and restores their identity, category and data.
+Delete and restore require the selected entry revision and board epoch; concurrent
+changes require a refresh and another explicit choice. The open quotation remains
+independent. Deleting its own board source detaches the working copy for a new save.
+An unresolved save must be confirmed before deleting or restoring entries.
 Names may repeat and never select the replacement target. Saving as new retains
 the original and links subsequent saves to the new entry. There is no automatic
 shared archive of every edit or quotation-history import/export UI. Downloading
@@ -898,7 +906,7 @@ Remaining acceptance includes user/Lucas shared-board access confirmation on
 their actual devices, bounded backup retention, live source
 access/freshness and physical-device checks. Local implementation does not
 establish activation of external services. Shared-board category rename/delete
-and entry deletion are not implemented in this block. Synchronized manual
+is not implemented in this block. Synchronized manual
 catalogue prices, continuous coediting, accounts, CRM, inventory, invoicing, AI,
 and automatic commercial rules remain outside V1.
 Publishing requires the final authorized review; local checks
