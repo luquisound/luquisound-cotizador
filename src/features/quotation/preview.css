@@ -527,6 +527,43 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 39.999rem) {
+  .quotation-brand-line {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .quotation-logo {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .quotation-document-picker {
+    min-width: 0;
+    max-width: 50%;
+    gap: 6px;
+  }
+
+  .quotation-document-label {
+    flex-shrink: 1;
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .quotation-document-picker:has(select:focus-visible) {
+    outline: none;
+  }
+
+  .quotation-document-picker:has(select:focus-visible) .quotation-document-label {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+}
+
 @media (min-width: 40rem) {
   .quotation-preview {
     max-width: none;

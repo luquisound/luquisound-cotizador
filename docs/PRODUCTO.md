@@ -88,6 +88,9 @@ the audio label without migration. A non-default label is meaningful recoverable
 content even before adding rows. Current recovery, shared-board snapshots,
 thumbnails and PNG output preserve the selected label; the menu itself is absent
 from customer images. New quotations retain the audio default.
+Below 640 CSS pixels, the logo and document menu share one row above the project
+title. The menu keeps its 48-pixel touch target and a visible text underline on
+focus, without a surrounding frame. Tablet and desktop header layout is unchanged.
 
 Except for the primary harness control described below, each row has separate
 edit buttons: its description opens the full row editor;
