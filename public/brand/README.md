@@ -19,7 +19,7 @@ Keep that copy identical to the official SVG when updating the logo.
 The official `MONOGRAMA.svg` (source SHA-256
 `cf6cc7bd4a72f1f74ebf126d09c9f35f8dc0d741bfd91a62600305ecf829c784`)
 is adapted as `/favicon.svg`. Its seven paths and original colours are preserved,
-centred on a square #010000 background with padding for small browser icons.
+centred on a square #FFDA00 background with padding for small browser icons.
 
 `/favicon.ico` contains 16, 32 and 48 pixel versions, and
 `/apple-touch-icon.png` is 180 pixels square. Both are rendered from the same
