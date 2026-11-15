@@ -8,6 +8,7 @@ export type { CatalogReferencePrice, CatalogSource } from './catalog.ts'
 export type { CatalogStockSnapshot } from './catalog-stock.ts'
 
 export type Currency = 'ARS' | 'USD'
+export type QuotationDocumentType = 'audio' | 'soundproofing' | 'general'
 export type RowSection = 'equipment' | 'extras'
 export type PriceState = 'pending' | 'priced' | 'included'
 export type AdapterPresentation = 'unit' | 'pair' | 'set'
@@ -83,6 +84,7 @@ export interface Quotation {
   id: string
   title: string
   subtitle: string
+  documentType?: QuotationDocumentType
   // Compatibility default for older saved rows without their own currency.
   currency: Currency
   exchangeRate?: string
@@ -146,6 +148,7 @@ export function createWorkspace(): Workspace {
 }
 
 export function hasQuotationContent(quotation: Quotation): boolean {
+  if (quotation.documentType === 'soundproofing' || quotation.documentType === 'general') return true
   if (quotation.discount !== undefined) return true
   const title = quotation.title.trim()
   if (title && !/^presupuesto(?:\s*\(copia\))*$/i.test(title)) return true

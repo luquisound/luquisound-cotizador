@@ -789,6 +789,7 @@ export default function QuotationApp() {
           <QuotationPreview
             quotation={quotation}
             onEditHeader={() => setDialog('header')}
+            onChangeDocumentType={(documentType) => { if (documentType !== (quotation.documentType ?? 'audio')) updateQuotation({ ...quotation, documentType }) }}
             onEditRow={editRow}
             onEditPrice={editPrice}
             onAddRow={addRow}

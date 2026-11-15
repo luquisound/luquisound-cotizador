@@ -14,6 +14,7 @@ import type { Quotation, QuotationRow, RowSection } from './model.ts'
 import { exchangeRateDescription } from './exchange-quote'
 import { getCurrencyLabel } from './currency-display.ts'
 import { QUOTATION_GRAPHIC } from './graphic.ts'
+import { getQuotationDocumentLines, QUOTATION_DOCUMENT_TYPES, readQuotationDocumentType } from './document-type.ts'
 import { presentQuotationRow } from './presentation.ts'
 import { HARNESS_PRESET_CONCEPT, isHarnessPresetRow } from './harness-preset.ts'
 import { SortableList } from './SortableList.tsx'
@@ -28,6 +29,7 @@ const graphicStyle = {
 export interface QuotationPreviewProps {
   quotation: Quotation
   onEditHeader: () => void
+  onChangeDocumentType: (documentType: NonNullable<Quotation['documentType']>) => void
   onEditRow: (rowId: string) => void
   onEditPrice: (rowId: string) => void
   onAddRow: (section: RowSection, audioCategory?: AudioCategory) => void
@@ -143,6 +145,7 @@ function InstagramIcon() {
 export function QuotationPreview({
   quotation,
   onEditHeader,
+  onChangeDocumentType,
   onEditRow,
   onEditPrice,
   onAddRow,
@@ -172,7 +175,16 @@ export function QuotationPreview({
               height="76"
               alt="Luquisound"
             />
-            <p className="quotation-document-label">PRESUPUESTO<br />DE AUDIO</p>
+            <div className="quotation-document-picker">
+              <span className="quotation-document-label" aria-hidden="true">{getQuotationDocumentLines(quotation.documentType).join('\n')}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              <select className="quotation-document-select" aria-label="Tipo de presupuesto" value={quotation.documentType ?? 'audio'} onChange={(event) => {
+                const documentType = readQuotationDocumentType(event.target.value)
+                if (documentType) onChangeDocumentType(documentType)
+              }}>
+                {QUOTATION_DOCUMENT_TYPES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
           </div>
           <h1 className="quotation-heading">
             <button

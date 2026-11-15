@@ -14,6 +14,7 @@ import { isFactoryRow, parseFactoryEquipment } from './factory-mode.ts'
 import { isHarnessPresetRow, parseHarnessSelection } from './harness-preset.ts'
 import { parseRowCurrencyConversionOrigin } from './row-currency.ts'
 import { readQuotationDiscount } from './discounts.ts'
+import { readQuotationDocumentType } from './document-type.ts'
 import { readQuotationBlockOrder, readQuotationRowOrder } from './quotation-order.ts'
 import type { CatalogItem, CatalogReferencePrice, CatalogSource, Currency, PriceState, Quotation, QuotationRow, RowSection, Workspace } from './model.ts'
 
@@ -135,6 +136,7 @@ function readRow(value: unknown, identifiers: Set<string>, legacyCurrency: Curre
 
 function readQuotation(value: unknown, identifiers: Set<string>): Quotation {
   const quotation = readRecord(value)
+  const documentType = readQuotationDocumentType(quotation.documentType)
   const blockOrder = readQuotationBlockOrder(quotation.blockOrder)
   const rowOrder = readQuotationRowOrder(quotation.rowOrder)
   const currency = readCurrency(quotation.currency)
@@ -161,6 +163,7 @@ function readQuotation(value: unknown, identifiers: Set<string>): Quotation {
     id: readIdentifier(quotation.id, identifiers),
     title: readString(quotation.title, 500),
     subtitle: readString(quotation.subtitle, 1000),
+    ...(documentType === undefined ? {} : { documentType }),
     currency,
     ...(quotation.exchangeRate === undefined ? {} : { exchangeRate: readString(quotation.exchangeRate, 64) }),
     ...(exchangeRateQuote === undefined ? {} : { exchangeRateQuote }),

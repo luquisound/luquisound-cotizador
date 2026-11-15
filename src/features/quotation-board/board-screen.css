@@ -51,7 +51,7 @@
 .board-thumbnail-header { padding: 5cqw 6cqw 4cqw; border-bottom: 1.4cqw solid var(--board-black, #141414); background: var(--board-yellow, #ffda00); }
 .board-thumbnail-brand { display: flex; justify-content: space-between; align-items: flex-start; gap: 3cqw; }
 .board-thumbnail-brand img { display: block; width: 68%; height: auto; }
-.board-thumbnail-brand > span { font-size: 2.1cqw; line-height: 1.2; text-align: right; }
+.board-thumbnail-brand > span { font-size: 2.1cqw; line-height: 1.2; text-align: right; white-space: pre-line; }
 .board-thumbnail-header h3 { margin: 4.8cqw 0 0; font-family: "Luquisound Pliant Static Expanded", Arial, sans-serif; font-size: 6.2cqw; font-weight: 700; font-stretch: 125%; line-height: 1.12; overflow-wrap: anywhere; }
 .board-thumbnail-header > p { margin: 2cqw 0 0; font-size: 3cqw; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-thumbnail-content { min-height: 48cqw; padding: 5cqw 6cqw 4cqw; }

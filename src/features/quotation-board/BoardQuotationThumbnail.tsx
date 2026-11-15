@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { calculateQuotation, formatMoney } from '../quotation/calculation'
 import { exchangeRateDescription } from '../quotation/exchange-quote'
 import { QUOTATION_GRAPHIC } from '../quotation/graphic'
+import { getQuotationDocumentLines } from '../quotation/document-type'
 import type { Quotation, RowSection } from '../quotation/model'
 import { presentQuotationRow } from '../quotation/presentation'
 import './board-screen.css'
@@ -29,7 +30,7 @@ export function BoardQuotationThumbnail({ quotation }: BoardQuotationThumbnailPr
       <header className="board-thumbnail-header">
         <div className="board-thumbnail-brand">
           <img src={QUOTATION_GRAPHIC.logoUrl} width="670" height="76" alt="Luquisound" />
-          <span>PRESUPUESTO<br />DE AUDIO</span>
+          <span>{getQuotationDocumentLines(quotation.documentType).join('\n')}</span>
         </div>
         <h3>{quotation.title.trim() || 'TÍTULO PENDIENTE'}</h3>
         {quotation.subtitle.trim() && <p>{quotation.subtitle.trim()}</p>}

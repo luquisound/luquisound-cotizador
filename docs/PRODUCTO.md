@@ -80,6 +80,15 @@ the exchange-rate legend (`1 usd = X $`). Stored currency identifiers, backups,
 source metadata and calculation keys remain `ARS` and `USD`. Numeric price inputs
 use a separate amount-only formatter, independent of the displayed label length.
 
+The document label beside the logo has a direct menu with exactly three choices:
+audio quotation, soundproofing quotation, or general quotation. The optional
+`Quotation.documentType` stores `audio`, `soundproofing`, or `general` separately
+from the editable project title and subtitle. Older quotations without it keep
+the audio label without migration. A non-default label is meaningful recoverable
+content even before adding rows. Current recovery, shared-board snapshots,
+thumbnails and PNG output preserve the selected label; the menu itself is absent
+from customer images. New quotations retain the audio default.
+
 Except for the primary harness control described below, each row has separate
 edit buttons: its description opens the full row editor;
 its amount opens "Editar precio" with one unit-price or service-price field, an
@@ -102,8 +111,8 @@ price makes an included row charged. Invalid nonblank input blocks saving in
 this dedicated editor; Cancel discards its draft.
 
 The full modal for equipment and other custom rows starts with "Producto", a
-unit-price field labelled with the row's ARS or USD currency, and "Agregar" or
-"Guardar". The product field combines SKU, brand and name search with independent
+unit-price field with a compact currency selector beside the amount, and
+"Agregar" or "Guardar". The product field combines SKU, brand and name search with independent
 manual entry, without an initial
 catalogue accordion. Only an explicit result choice selects a catalogue product;
 typing, blur or saving never applies a match automatically. Selection preserves
@@ -164,10 +173,13 @@ use the same manual-price path, preserving provenance and resetting the currency
 conversion reference. Factory and included locks apply to both price inputs;
 fixed services keep their single service amount.
 
-"Mas opciones" contains variable quantity, optional detail, quotation category, currency,
+"Mas opciones" contains variable quantity, optional detail, quotation category,
 included-without-charge state and private provenance.
-Its closed summary reflects the active variable quantity, category, currency,
+Its closed summary reflects the active variable quantity, category,
 detail presence and included state. Opening or closing it does not reset values.
+Currency and conversion errors stay visible in the price section while these
+options are closed. The compact selector uses the existing saved-rate conversion
+and preserves its validation, included state and factory-equipment behavior.
 The full editor retains pending and invalid drafts; editing only a description
 does not approve a pending amount or change an included state. Cancel leaves the
 quotation unchanged. Pricing, source, availability and image-output rules remain
@@ -221,7 +233,8 @@ reclassification. Except new adapters,
 which first focus size selection, its modal focuses and selects the unit-price
 input without product search, catalogue or category
 selection. In the full editor for independently classified harness rows,
-"Mas opciones" retains quantity, detail, currency and explicit included state.
+"Mas opciones" retains quantity, detail and explicit included state; currency
+remains beside the price.
 Existing-row removal stays in the visible full-editor footer. No detail, supplier
 data or included state is supplied automatically.
 

@@ -77,8 +77,8 @@ this stage.
   A host/origin change does not migrate existing browser recovery or catalogue
   data automatically; preserve the prior origin and its stored bytes.
 - Keep the full modal for equipment and custom rows focused on "Producto", unit
-  price (service price for cables and labour) with its ARS or USD label, and
-  "Agregar" or "Guardar". Combine SKU, brand
+  price (service price for cables and labour) with a compact ARS/USD selector
+  beside the amount, and "Agregar" or "Guardar". Combine SKU, brand
   and name search with independent manual entry; catalogue selection requires an explicit result
   choice, never typing, blur or save. Avoid an initial catalogue accordion.
   Selecting a catalogue product with a nonblank SKU copies its approved commercial
@@ -88,7 +88,7 @@ this stage.
   explicitly. Entries without a SKU retain their maintained detail. Apply this
   only at selection; never prune or migrate existing, imported, recovered or saved
   quotation text.
-  Keep variable quantity, detail, quotation category, currency, included state, private
+  Keep variable quantity, detail, quotation category, included state, private
   provenance and removal in "Mas opciones", with active values summarized while
   closed. Opening or closing it must preserve the draft. Retain pending and
   invalid draft saving, price states, source and stock rules; Cancel leaves the
@@ -97,7 +97,7 @@ this stage.
   accesorios", "Ficha bypass estereo", "Aros adaptadores 3D" and "Mano de obra de
   instalacion". Prefill only a temporary draft name and focus/select its unit
   price; hide product search and category selection. Keep variable quantity, detail,
-  currency, included state and removal in "Mas opciones", except adapter size
+  included state and removal in "Mas opciones", except adapter size
   and quantity belong in the main form. New adapter rows require an explicit
   6.5-inch (ARS 25,000/unit) or 8-inch (ARS 35,000/unit) choice. A newly opened
   harness draft starts at the approved ARS 70,000 unit price, even from a USD

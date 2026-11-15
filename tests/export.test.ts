@@ -272,6 +272,22 @@ test('renders a yellow custom header with dark text and keeps the contact footer
   assert.ok(contacts.every(({ color }) => color === '#FFDA00'))
 })
 
+test('renders the selected document heading in the PNG without changing the custom title', () => {
+  for (const documentType of ['audio', 'soundproofing', 'general'] as const) {
+    const quotation = { ...exportableQuotation(), documentType, title: 'CUSTOM PROJECT', subtitle: '' }
+    const before = structuredClone(quotation)
+    const result = renderWithRecordedCanvas(quotation)
+    const header = result.rectangles[1]
+    assert.ok(header)
+    const heading = documentType === 'audio' ? ['PRESUPUESTO', 'DE AUDIO']
+      : documentType === 'soundproofing' ? ['PRESUPUESTO', 'DE INSONORIZACIÓN'] : ['PRESUPUESTO']
+    const headerTexts = result.texts.filter(({ y }) => y < header.height)
+    assert.deepEqual(headerTexts.map(({ text }) => text), [...heading, 'CUSTOM PROJECT'])
+    assert.ok(headerTexts.slice(0, heading.length).every(({ x, width, align }) => align === 'right' && x === 1016 && x - width >= 734))
+    assert.deepEqual(quotation, before)
+  }
+})
+
 test('requests the original multicolour logo and reports an unavailable resource', async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'Image')
   const requested: string[] = []

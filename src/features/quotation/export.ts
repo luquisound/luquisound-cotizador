@@ -4,6 +4,7 @@ import type { CatalogItem, Quotation, QuotationRow, RowSection } from './model.t
 import { BODY_FONT, HEADING_FONT, loadQuotationFonts } from './typography.ts'
 import { exchangeRateDescription } from './exchange-quote.ts'
 import { QUOTATION_GRAPHIC } from './graphic.ts'
+import { getQuotationDocumentLines } from './document-type.ts'
 import { inspectQuotationAvailability } from './quotation-availability.ts'
 import { adapterVariantQuantity, buildQuotationPresentation, formatQuantityThousandths } from './presentation.ts'
 import type { QuotationPresentationItem } from './presentation.ts'
@@ -96,7 +97,7 @@ function measureLines(context: CanvasRenderingContext2D, text: string, width: nu
 }
 
 function drawLines(
-  context: CanvasRenderingContext2D, lines: string[], x: number, y: number, lineHeight: number,
+  context: CanvasRenderingContext2D, lines: readonly string[], x: number, y: number, lineHeight: number,
 ): void {
   for (const [index, line] of lines.entries()) context.fillText(line, x, y + index * lineHeight)
 }
@@ -269,7 +270,7 @@ export function renderQuotationCanvas(
   context.textAlign = 'right'
   context.fillStyle = BLACK
   setFont(context, 20, BODY_FONT)
-  drawLines(context, ['PRESUPUESTO', 'DE AUDIO'], WIDTH - MARGIN, 45, 25)
+  drawLines(context, getQuotationDocumentLines(quotation.documentType), WIDTH - MARGIN, 45, 25)
   context.textAlign = 'left'
   setFont(context, 84)
   context.fillStyle = BLACK
