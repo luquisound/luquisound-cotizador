@@ -23,25 +23,27 @@ The earlier in-memory design prototype has been retired. The normal editor uses
 the real private board; Vite alone does not run that service. No synthetic
 quotation examples are part of the application.
 
-The visual reference is the supplied Figma-board screenshot: category sections
-and quotation miniatures. The quotation itself retains the existing approved
+The board presents quotation miniatures in one searchable grid without category
+controls or headings. The quotation itself retains the existing approved
 yellow header, official assets, fonts and calculation rules.
 
 ## Agreed product contract
 
 - One private board is shared by the two intended users, with equal editing
   rights. Templates and partial quotations use the same entry format.
-- Each entry has an immutable ID, required internal name, optional category,
+- Each entry has an immutable ID, required internal name, compatible optional category metadata,
   revision, server timestamps and a full quotation snapshot.
 - Internal names may repeat and are independent of customer-visible titles.
   Neither a matching name nor a category selects an entry for replacement.
-- A category is a single optional grouping, independent of row audio categories.
-  Names are trimmed, up to 80 characters, and unique ignoring case and repeated
-  spaces. Internal entry names are trimmed and limited to 120 characters.
+- Categories are no longer displayed, selected or created in the UI. Existing
+  categories remain stored and independent of row audio categories. The compatible
+  API retains its category validation. Internal entry names are trimmed and
+  limited to 120 characters.
 - A first save offers creation and cancellation. Saving an opened entry offers
-  replacement, creation of a new entry, and cancellation, keeping name/category
-  editable for both save actions. New categories can be created inline.
-- Replacement updates only the source entry, including name and category.
+  replacement, creation of a new entry, and cancellation, keeping the name
+  editable for both save actions.
+- Replacement updates only the source entry and preserves its stored category.
+  New entries, including save-as-new copies, have no category.
   Saving as new preserves the source and links subsequent saves to the new entry.
 - Cancellation changes neither the board nor the working quotation. Failed saves
   preserve the working quotation and its previous source association.
@@ -53,11 +55,13 @@ yellow header, official assets, fonts and calculation rules.
   another entry or starting new with unsaved changes offers save-and-continue,
   continue-without-saving, or cancellation. A cancelled or failed preceding save
   must not open the requested destination.
-- Search covers internal name, customer title and subtitle. Category sections
-  sort alphabetically; uncategorized entries appear last. Entries sort by their
-  latest update, newest first.
-- The board preserves search/category filters during editor navigation. Controls
+- Search covers internal name, customer title and subtitle. All entries share
+  one grid sorted by their latest update, newest first, regardless of category.
+- The board preserves search during editor navigation. Controls
   remain keyboard accessible and at least 48 CSS pixels high on touch screens.
+- The quotation header logo opens the board without replacing the working copy.
+  Cards open on press and retain accessible action names without a visible
+  "Abrir presupuesto" label.
 
 ## Data preservation
 
@@ -92,10 +96,10 @@ the old origin and its data instead of replaying commands against a fresh board.
 
 ## Implemented screens and boundaries
 
-- Category board with search, category counts/filter, empty search results,
+- One searchable board grid with result counts, empty search results,
   pending-state miniatures and an indication of the currently opened entry.
-- Save form for first save and replacement/new-save decisions, optional category,
-  inline category creation, validation, cancellation and Escape.
+- Save form for first save and replacement/new-save decisions, name validation,
+  cancellation and Escape, without category controls.
 - Normal editor integration with the existing catalogue, row/header/price/discount
   editing, dollar refresh, availability checks and PNG delivery guards.
 - Unsaved-change confirmation, contextual loading/storage/access errors,

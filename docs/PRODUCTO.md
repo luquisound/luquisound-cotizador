@@ -41,8 +41,9 @@ Existing Figma budgets are not imported automatically.
   shown separately in the preview and customer image.
 - Recovery of the current quotation and a separate persistent catalogue cache,
   preserving existing local products and approved prices.
-- Opt-in private shared-board saving/opening with an internal name, optional
-  category, explicit replacement or save-as-new, and conflict detection.
+- Opt-in private shared-board saving/opening with an internal name, explicit
+  replacement or save-as-new, and conflict detection. One searchable grid lists
+  newest updates first, without category controls or headings.
 - Confirmed shared-entry deletion, a visible 30-day trash and explicit restoration
   with revision checks across devices, preserving the open working quotation.
 - PNG image with only the graphic quotation, plus browser file sharing or download.
@@ -624,7 +625,10 @@ prices and cache remain available for selection without deletion or migration.
 current quotation, offering save/continue/cancel before unsaved work or an
 unreadable recovery record is replaced. It preserves the catalogue, approved
 prices and legacy workspace key. The shared board supports named complete or
-partial snapshots, optional categories, opening, replacement and save-as-new.
+partial snapshots, opening, replacement and save-as-new. Categories are no longer
+shown or edited; replacements preserve existing category metadata and new entries
+have no category. Previously pending commands retain their exact category fields
+for explicit retry, without migration or automatic submission.
 Each card offers confirmed deletion through its options menu. The visible trash
 retains full snapshots for 30 days and restores their identity, category and data.
 Delete and restore require the selected entry revision and board epoch; concurrent
@@ -767,11 +771,14 @@ and atomic code/secret deployment.
 
 ## Quotation-board delivery
 
-The normal editor uses the private shared board for category sections, search,
+The normal editor uses the private shared board for one searchable grid,
 opening, partial saves and explicit replace/save-as-new choices. The earlier
 in-memory design prototype has been retired. Vite alone does not run the board
 API. See [QUOTATION-BOARD.md](QUOTATION-BOARD.md) for the implemented contract,
 operational status and remaining device acceptance.
+The quotation header logo opens the board without replacing the working copy.
+Cards remain fully clickable with accessible action names, without a visible
+"Abrir presupuesto" label.
 
 ## Private catalogue selection
 

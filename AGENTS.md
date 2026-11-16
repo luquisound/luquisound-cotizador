@@ -14,7 +14,8 @@ read-only endpoint, reviewed bulk entry, calculations, an optional manual sale
 discount on selected equipment, recovery of one current
 quotation, and deterministic PNG download or file sharing. An opt-in private
 shared board is implemented for explicit named saves, opening, replacement and
-save-as-new with optional categories. The selected host is Cloudflare Workers
+save-as-new in one searchable grid. Existing category metadata remains compatible,
+without category controls in the UI. The selected host is Cloudflare Workers
 Free. Confirmed deletion moves entries to a visible 30-day trash; restoration
 preserves their identity, category and complete quotation. Both actions require
 the selected revision and board epoch, preserve the open working copy and block
@@ -74,8 +75,12 @@ this stage.
   below the template and contact footer, including when the quotation is empty.
   Do not mount the former personal catalogue manager, its import/backup controls,
   or the former browser-local saved-quotation library. The new private shared
-  board remains separate, with explicit replacement/save-as-new actions and an
-  editable optional category. Preserve existing local catalogue products,
+  board remains separate, with explicit replacement/save-as-new actions and no
+  category controls or section headings. Keep newest updates first in one grid,
+  preserve existing category metadata on replacement, and create new entries
+  without a category. The quotation header logo opens the board without replacing
+  the working copy. Cards open on press without a visible "Abrir presupuesto"
+  label; retain their accessible action names. Preserve existing local catalogue products,
   approved prices and the shared-catalogue cache without deletion or migration.
   A host/origin change does not migrate existing browser recovery or catalogue
   data automatically; preserve the prior origin and its stored bytes.

@@ -28,6 +28,7 @@ const graphicStyle = {
 
 export interface QuotationPreviewProps {
   quotation: Quotation
+  onOpenBoard: () => void
   onEditHeader: () => void
   onChangeDocumentType: (documentType: NonNullable<Quotation['documentType']>) => void
   onEditRow: (rowId: string) => void
@@ -144,6 +145,7 @@ function InstagramIcon() {
 
 export function QuotationPreview({
   quotation,
+  onOpenBoard,
   onEditHeader,
   onChangeDocumentType,
   onEditRow,
@@ -168,13 +170,20 @@ export function QuotationPreview({
       >
         <header className="quotation-header">
           <div className="quotation-brand-line">
-            <img
-              className="quotation-logo"
-              src={QUOTATION_GRAPHIC.logoUrl}
-              width="670"
-              height="76"
-              alt="Luquisound"
-            />
+            <button
+              type="button"
+              className="quotation-logo-button"
+              onClick={onOpenBoard}
+              aria-label="Abrir tablero de presupuestos"
+            >
+              <img
+                className="quotation-logo"
+                src={QUOTATION_GRAPHIC.logoUrl}
+                width="670"
+                height="76"
+                alt="Luquisound"
+              />
+            </button>
             <div className="quotation-document-picker">
               <span className="quotation-document-label" aria-hidden="true">{getQuotationDocumentLines(quotation.documentType).join('\n')}</span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>

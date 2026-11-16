@@ -69,10 +69,19 @@
   background-color: #00000014;
 }
 
-.quotation-logo {
-  display: block;
+.quotation-logo-button {
+  display: flex;
+  align-items: center;
   width: clamp(12rem, 56cqw, 22rem);
   max-width: 76%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+}
+
+.quotation-logo {
+  display: block;
+  width: 100%;
   height: auto;
   aspect-ratio: 3469.76 / 393.05;
 }
@@ -535,9 +544,8 @@
     gap: 12px;
   }
 
-  .quotation-logo {
+  .quotation-logo-button {
     flex: 1 1 0;
-    min-width: 0;
   }
 
   .quotation-document-picker {
@@ -587,7 +595,7 @@
     min-width: 0;
   }
 
-  .quotation-logo {
+  .quotation-logo-button {
     max-width: 65%;
   }
 
@@ -725,7 +733,7 @@
     gap: 12px;
   }
 
-  .quotation-logo {
+  .quotation-logo-button {
     width: min(100%, 24rem);
     max-width: 100%;
   }

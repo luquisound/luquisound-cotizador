@@ -23,9 +23,12 @@ see the host runbook for evidence and acceptance limits.
 The app opens on the quotation. Save to board, Board, reviewed bulk entry and
 New have always-visible buttons below the template and contact
 footer, including when the quotation is empty. Shared saving supports complete
-or partial quotations, optional categories, and explicit replace/save-as-new
+or partial quotations and explicit replace/save-as-new
 choices, confirmed deletion and a simple 30-day trash with restoration. Product behavior,
 pricing rules and graphic requirements belong in [PRODUCTO.md](docs/PRODUCTO.md).
+The quotation header logo also opens the board. Saved quotations appear in one
+searchable grid, newest updates first, without category controls or headings.
+Existing category metadata and pending saves remain compatible.
 
 ## Local setup
 

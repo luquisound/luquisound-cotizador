@@ -813,6 +813,7 @@ export default function QuotationApp() {
         <div id="quotation">
           <QuotationPreview
             quotation={quotation}
+            onOpenBoard={() => { setBoardActionError(''); navigateBoard(true) }}
             onEditHeader={() => setDialog('header')}
             onChangeDocumentType={(documentType) => { if (documentType !== (quotation.documentType ?? 'audio')) updateQuotation({ ...quotation, documentType }) }}
             onEditRow={editRow}
@@ -872,7 +873,6 @@ export default function QuotationApp() {
       </div>
       <div hidden={!boardOpen}>
         {boardVisited && <Suspense fallback={<p className="board-service-notice" role="status">Abriendo tablero…</p>}><BoardScreen
-          categories={board.list?.categories ?? []}
           entries={(board.list?.entries ?? []).map((entry) => ({
             ...entry, quotation: board.entries.get(entry.id)?.revision === entry.revision ? board.entries.get(entry.id)?.quotation : undefined,
           }))}
@@ -888,7 +888,7 @@ export default function QuotationApp() {
       </div>
       {boardSaveOpen && <Suspense fallback={<p className="shared-board-action-error" role="status">Abriendo formulario de guardado…</p>}><SaveQuotationDialog
         key={boardPendingDraft?.operationId ?? 'new-save'}
-        quotation={quotation} categories={board.list?.categories ?? []} source={boardContext}
+        quotation={quotation} source={boardContext}
         saving={boardSaving} error={boardSaveError} canReplace={boardSourceAvailable}
         pendingSave={boardRetryPending} initialDraft={boardPendingDraft ?? undefined}
         onRetryPending={() => { if (boardAttempt.current) void performBoardSave(boardAttempt.current) }}
