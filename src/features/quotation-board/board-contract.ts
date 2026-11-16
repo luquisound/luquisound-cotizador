@@ -3,7 +3,7 @@ import { duplicateQuotation, type Quotation } from '../quotation/model.ts'
 import { parseWorkspace } from '../quotation/persistence.ts'
 import type { BoardCategory, BoardEntry } from './board-types.ts'
 import type {
-  BoardDetailResponse, BoardEntrySummary, BoardEntryMutationCommand, BoardEntryMutationResponse,
+  BoardDetailResponse, BoardEmptyTrashCommand, BoardEmptyTrashResponse, BoardEntrySummary, BoardEntryMutationCommand, BoardEntryMutationResponse,
   BoardListResponse, BoardSaveCommand, BoardSaveResponse, BoardTrashEntrySummary,
   BoardWorkingContext, SharedBoardDocument, SharedBoardEntry,
 } from './shared-board-types.ts'
@@ -237,6 +237,27 @@ export function readBoardEntryMutationResponse(value: unknown): BoardEntryMutati
   if (response.type === 'delete') return { ...common, type: 'delete', entry: readBoardTrashEntrySummary(response.entry) }
   if (response.type === 'restore') return { ...common, type: 'restore', entry: publicEntry(response.entry) }
   return invalid()
+}
+
+export function readBoardEmptyTrashCommand(value: unknown): BoardEmptyTrashCommand {
+  encoded(value, BOARD_REQUEST_MAX_BYTES)
+  const command = record(value)
+  exactKeys(command, ['type', 'operationId', 'epoch', 'expectedRevision'])
+  if (command.type !== 'empty-trash') invalid()
+  return {
+    type: 'empty-trash', operationId: identifier(command.operationId), epoch: epoch(command.epoch),
+    expectedRevision: revision(command.expectedRevision, 0),
+  }
+}
+
+export function readBoardEmptyTrashResponse(value: unknown): BoardEmptyTrashResponse {
+  encoded(value, BOARD_MAX_BYTES)
+  const response = record(value)
+  if (response.type !== 'empty-trash') invalid()
+  return {
+    type: 'empty-trash', operationId: identifier(response.operationId), epoch: epoch(response.epoch),
+    revision: revision(response.revision),
+  }
 }
 
 export function readBoardListResponse(value: unknown): BoardListResponse {

@@ -109,6 +109,8 @@ the old origin and its data instead of replaying commands against a fresh board.
 - Card options with named deletion confirmation, Cancel/Escape, and a visible
   trash containing explicit restoration and expiry dates. The open working
   quotation stays available; deleting its source detaches it for a new save.
+- Manual "Vaciar papelera" action with an entry count, explicit irreversible
+  confirmation, initial focus on Cancel and no write on cancellation or Escape.
 
 Category rename/delete, automatic Figma import, continuous
 coediting and a user-facing version-history/import/export interface are not
@@ -123,7 +125,10 @@ returns categories and entry summaries; GET with one validated `entryId` returns
 a full snapshot. The list also returns unexpired trash summaries, without quotation
 snapshots. POST accepts a narrow save command with `new` or `replace` mode,
 including optional inline category creation, or a `delete`/`restore` command with
-entry ID, expected revision, board epoch and stable operation ID. It does not accept a client-provided
+entry ID, expected revision, board epoch and stable operation ID.
+The separate `empty-trash` command carries a stable operation ID, board epoch and
+the global board revision reviewed when opening its confirmation.
+The API does not accept a client-provided
 replacement of the whole board or an arbitrary storage path. Writes require JSON
 and a matching request Origin; cross-origin requests are rejected.
 
@@ -174,6 +179,27 @@ the board and choose again; never silently rebase deletion onto a newer revision
 Reload never automatically submits a delete or restore. The original command is
 retained while its dialog is open for an explicit retry. Unconfirmed saves block
 trash actions until that exact save outcome is resolved.
+
+### Manual emptying
+
+"Vaciar papelera" removes all trash snapshots, including any already expired
+snapshots, in one guarded D1 batch. It advances only the global board revision
+and internal write token; active entries, categories, bounded prior versions and
+deleted-ID markers remain intact. The open working quotation is not changed.
+No migration, new resource, schedule or provider-level deletion is required.
+
+Confirmation captures the displayed count, board epoch and global revision. Any
+later board write makes that command conflict before deletion, including an
+entry restored or newly deleted from another device. Refresh and confirm again;
+never silently update the command to a newer revision. The action is disabled
+for an empty/loading/unreadable board or an unresolved quotation save.
+
+The existing write token records the exact operation ID and command hash for an
+immediate lost-response retry. An exact replay confirms the same result while
+that token is current; any subsequent write makes the original command conflict
+without deleting newly added trash. The dialog keeps the original command for
+explicit retry only. Reload never submits it. Operator history and private
+backups remain separate from user-facing trash restoration.
 
 ## Server password/session authentication and activation
 

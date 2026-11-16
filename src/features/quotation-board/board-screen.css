@@ -48,6 +48,8 @@
 .board-entry-action-form { padding: 20px; overflow-wrap: anywhere; }
 .board-entry-action-form > p { margin: 0; }
 .board-trash { margin-top: 24px; }
+.board-trash-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.board-trash-heading h2 { margin: 0; }
 .board-trash > p { color: #62625c; line-height: 1.5; }
 .board-trash-list { display: grid; gap: 12px; padding: 0; list-style: none; }
 .board-trash-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid #d7d5cc; border-radius: 8px; background: #fff; }

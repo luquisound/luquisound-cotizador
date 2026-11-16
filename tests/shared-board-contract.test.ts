@@ -9,6 +9,7 @@ import {
   parseBoardDocument, quotationBaseline, readBoardDetailResponse, readBoardListResponse, readBoardSaveCommand,
   readBoardSaveResponse, readBoardWorkingContext, serializeBoardDocument, summarizeBoardEntry, toPublicBoardEntry,
   readBoardEntryMutationCommand, readBoardEntryMutationResponse,
+  readBoardEmptyTrashCommand, readBoardEmptyTrashResponse,
 } from '../src/features/quotation-board/board-contract.ts'
 import type {
   BoardSaveCommand, BoardWorkingContext, SharedBoardDocument, SharedBoardEntry,
@@ -300,4 +301,20 @@ test('trash contracts validate intent, dates, identities and revisions while exp
     assert.throws(() => readBoardListResponse({ ...list, trash: [{ ...summary, ...changes }] }))
   }
   assert.throws(() => readBoardEntryMutationResponse({ ...response, type: 'purge' }))
+})
+
+test('empty-trash contracts require explicit intent and the reviewed board revision', () => {
+  const command = { type: 'empty-trash', operationId: 'empty-trash-1', epoch: 'initial', expectedRevision: 4 }
+  assert.deepEqual(readBoardEmptyTrashCommand(command), command)
+  assert.equal(readBoardEmptyTrashCommand({ ...command, expectedRevision: 0 }).expectedRevision, 0)
+  for (const changes of [
+    { type: 'delete' }, { type: 'restore' }, { operationId: '' }, { epoch: 'bad' },
+    { expectedRevision: -1 }, { expectedRevision: 1.5 }, { expectedRevision: null },
+    { expectedRevision: Number.MAX_SAFE_INTEGER + 1 }, { entryId: 'unreviewed-entry' }, { quotation: {} },
+  ]) assert.throws(() => readBoardEmptyTrashCommand({ ...command, ...changes }))
+  const response = { type: 'empty-trash', epoch: 'initial', operationId: command.operationId, revision: 5 }
+  assert.deepEqual(readBoardEmptyTrashResponse({ ...response, quotation: quotation() }), response)
+  for (const changes of [{ type: 'restore' }, { operationId: '' }, { epoch: 'bad' }, { revision: 0 }, { revision: 1.5 }]) {
+    assert.throws(() => readBoardEmptyTrashResponse({ ...response, ...changes }))
+  }
 })

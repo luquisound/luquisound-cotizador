@@ -46,6 +46,8 @@ Existing Figma budgets are not imported automatically.
   newest updates first, without category controls or headings.
 - Confirmed shared-entry deletion, a visible 30-day trash and explicit restoration
   with revision checks across devices, preserving the open working quotation.
+- Confirmed manual emptying of the trash, guarded by the reviewed board version
+  and preserving active entries and the open working quotation.
 - PNG image with only the graphic quotation, plus browser file sharing or download.
 
 Without the configured common catalogue service, a new browser starts empty.
@@ -631,6 +633,13 @@ have no category. Previously pending commands retain their exact category fields
 for explicit retry, without migration or automatic submission.
 Each card offers confirmed deletion through its options menu. The visible trash
 retains full snapshots for 30 days and restores their identity, category and data.
+"Vaciar papelera" explicitly confirms the number of entries and that they cannot
+be restored from the trash afterwards. Cancel or Escape changes nothing. The
+command binds the reviewed board epoch/revision; any intervening board change
+requires refreshing and a new confirmation. Emptying preserves active entries,
+the working copy, categories, bounded operator history and deleted-ID markers.
+An uncertain response retains the exact command for explicit retry while its
+dialog is open; reloading never submits it automatically.
 Delete and restore require the selected entry revision and board epoch; concurrent
 changes require a refresh and another explicit choice. The open quotation remains
 independent. Deleting its own board source detaches the working copy for a new save.

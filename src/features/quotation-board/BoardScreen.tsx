@@ -3,7 +3,7 @@ import { calculateQuotation } from '../quotation/calculation'
 import { BoardQuotationThumbnail } from './BoardQuotationThumbnail'
 import { BoardEntryActionDialog } from './BoardEntryActionDialog'
 import type { BoardCardEntry } from './board-types'
-import type { BoardEntryMutationCommand, BoardTrashEntrySummary } from './shared-board-types'
+import type { BoardEmptyTrashCommand, BoardEntryMutationCommand, BoardTrashEntrySummary } from './shared-board-types'
 import './board-screen.css'
 
 interface BoardScreenProps {
@@ -19,9 +19,11 @@ interface BoardScreenProps {
   onLoadPreview?: (id: string) => Promise<unknown>
   previewErrors?: ReadonlySet<string>
   epoch?: string
+  revision?: number
   trash?: readonly BoardTrashEntrySummary[]
   actionsDisabled?: boolean
   onMutate?: (command: BoardEntryMutationCommand) => Promise<unknown>
+  onEmptyTrash?: (command: BoardEmptyTrashCommand) => Promise<unknown>
 }
 
 const dateFormatter = new Intl.DateTimeFormat('es-AR', {
@@ -62,11 +64,11 @@ function EntryPreview({ entry, failed, onLoad }: {
 export function BoardScreen({
   entries, activeEntryId, onOpen, onBack, onNew, loading = false, error,
   openingEntryId, onRefresh, onLoadPreview, previewErrors,
-  epoch, trash = [], actionsDisabled = false, onMutate,
+  epoch, revision, trash = [], actionsDisabled = false, onMutate, onEmptyTrash,
 }: BoardScreenProps) {
   const [query, setQuery] = useState('')
   const [showTrash, setShowTrash] = useState(false)
-  const [action, setAction] = useState<{ command: BoardEntryMutationCommand; name: string } | null>(null)
+  const [action, setAction] = useState<{ command: BoardEntryMutationCommand | BoardEmptyTrashCommand; name: string; count?: number } | null>(null)
   const [notice, setNotice] = useState('')
   const actionTrigger = useRef<HTMLElement | null>(null)
   const trashButton = useRef<HTMLButtonElement>(null)
@@ -96,6 +98,15 @@ export function BoardScreen({
     })
   }
 
+  function chooseEmptyTrash() {
+    if (!epoch || revision === undefined || !onEmptyTrash || actionsDisabled || loading || error || trash.length === 0) return
+    actionTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setNotice('')
+    setAction({ name: 'Papelera', count: trash.length, command: {
+      type: 'empty-trash', operationId: crypto.randomUUID(), epoch, expectedRevision: revision,
+    } })
+  }
+
   return (
     <main className="quotation-board" aria-labelledby={headingId}>
       <header className="board-heading">
@@ -114,7 +125,7 @@ export function BoardScreen({
       {loading && <p className="board-service-notice" role="status">Cargando tablero…</p>}
       {error && <div className="board-service-notice" role="alert"><p>{error}</p>{onRefresh && <button className="button secondary" type="button" onClick={onRefresh} disabled={loading}>Reintentar</button>}</div>}
       {notice && <p className="board-service-notice" role="status">{notice}</p>}
-      {actionsDisabled && <p className="board-service-notice">Confirmá el guardado pendiente antes de eliminar o restaurar presupuestos.</p>}
+      {actionsDisabled && <p className="board-service-notice">Confirmá el guardado pendiente antes de eliminar, restaurar o vaciar la papelera.</p>}
 
       <div hidden={showTrash}>
       <div className="board-toolbar">
@@ -159,7 +170,10 @@ export function BoardScreen({
       )}
       </div>
       {showTrash && <section className="board-trash" aria-label="Papelera">
-        <h2>Papelera</h2>
+        <div className="board-trash-heading">
+          <h2>Papelera</h2>
+          {onEmptyTrash && <button className="button secondary" type="button" disabled={trash.length === 0 || actionsDisabled || loading || Boolean(error) || !epoch || revision === undefined || openingEntryId != null} onClick={chooseEmptyTrash}>Vaciar papelera</button>}
+        </div>
         <p>Los presupuestos eliminados se pueden restaurar durante 30 días.</p>
         {trash.length === 0 ? <p className="board-empty">La papelera está vacía.</p> : <ul className="board-trash-list">
           {trash.toSorted((left, right) => right.deletedAt.localeCompare(left.deletedAt)).map((entry) => <li key={entry.id}>
@@ -168,11 +182,18 @@ export function BoardScreen({
           </li>)}
         </ul>}
       </section>}
-      {action && onMutate && <BoardEntryActionDialog
-        key={action.command.operationId} command={action.command} name={action.name} onClose={closeAction}
+      {action && <BoardEntryActionDialog
+        key={action.command.operationId} command={action.command} name={action.name} count={action.count} onClose={closeAction}
         onRefresh={() => onRefresh?.()} onMutate={async (command) => {
-          await onMutate(command)
-          setNotice(command.type === 'delete' ? 'Presupuesto enviado a la papelera. Tu copia abierta se conserva.' : 'Presupuesto restaurado en el tablero.')
+          if (command.type === 'empty-trash') {
+            if (!onEmptyTrash) throw new Error('No se pudo vaciar la papelera. Volvé a cargar el tablero.')
+            await onEmptyTrash(command)
+            setNotice('Papelera vaciada. Tu copia abierta se conserva.')
+          } else {
+            if (!onMutate) throw new Error('No se pudo completar la operación. Volvé a cargar el tablero.')
+            await onMutate(command)
+            setNotice(command.type === 'delete' ? 'Presupuesto enviado a la papelera. Tu copia abierta se conserva.' : 'Presupuesto restaurado en el tablero.')
+          }
         }}
       />}
     </main>

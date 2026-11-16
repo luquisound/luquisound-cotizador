@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { BoardClientError, createBoardClient, type BoardClient } from '../src/features/quotation-board/board-client.ts'
 import { cloneBoardQuotation, quotationBaseline } from '../src/features/quotation-board/board-contract.ts'
-import type { BoardEntryMutationCommand, BoardSaveCommand, BoardWorkingContext } from '../src/features/quotation-board/shared-board-types.ts'
+import type { BoardEmptyTrashCommand, BoardEntryMutationCommand, BoardSaveCommand, BoardWorkingContext } from '../src/features/quotation-board/shared-board-types.ts'
 import { orderQuotationRows } from '../src/features/quotation/audio-categories.ts'
 import { calculateQuotation } from '../src/features/quotation/calculation.ts'
 import { prepareFixedServiceQuotation } from '../src/features/quotation/fixed-services.ts'
@@ -317,4 +317,41 @@ test('D1 saves recover a lost response by exact replay and share optional catego
   assert.equal(server.database.count('quotation_board_versions'), 1)
   assert.deepEqual((await a.getBoardEntry(saved.entry.id)).entry, replaced.entry)
   assert.equal((await a.getBoardEntry(independent.entry.id)).entry.categoryId, null)
+})
+
+test('empty trash recovers a lost response and stale retries preserve later trash and the working copy', async (context) => {
+  const server = sharedServer()
+  context.after(() => server.database.sqlite.close())
+  const a = server.browserClient()
+  const b = server.browserClient()
+  const quotation = partialQuotation()
+  const base: BoardSaveCommand = {
+    type: 'save', operationId: 'create-active', epoch: 'initial', mode: 'new',
+    entryId: 'active', expectedRevision: null, name: 'Synthetic active', categoryId: null, quotation,
+  }
+  const active = await a.saveBoardEntry(base)
+  await a.saveBoardEntry({ ...base, entryId: 'discarded', operationId: 'create-discarded', name: 'Synthetic discarded' })
+  const removal: BoardEntryMutationCommand = { type: 'delete', operationId: 'delete-discarded', epoch: 'initial', entryId: 'discarded', expectedRevision: 1 }
+  await b.mutateBoardEntry(removal)
+  const list = await a.listBoard()
+  const command: BoardEmptyTrashCommand = { type: 'empty-trash', operationId: 'empty-reviewed-trash', epoch: list.epoch, expectedRevision: list.revision }
+  const browser = browserStorage('empty-trash')
+  const working = cloneBoardQuotation(active.entry.quotation)
+  working.subtitle = 'Synthetic unsaved change'
+  const saved = saveCurrentQuotation(browser.storage, working)
+  assert.equal(saved.ok, true)
+  const storedBefore = new Map(browser.values)
+  server.loseNextSaveResponse()
+  await assert.rejects(a.emptyTrash(command), (error) => error instanceof BoardClientError && error.mayHaveCommitted)
+  const confirmed = await a.emptyTrash(command)
+  assert.equal(confirmed.revision, list.revision + 1)
+  assert.deepEqual((await b.listBoard()).trash, [])
+  assert.deepEqual((await b.getBoardEntry('active')).entry, active.entry)
+  await assert.rejects(b.mutateBoardEntry({ ...removal, type: 'restore', operationId: 'restore-purged', expectedRevision: 2 }), (error) => error instanceof BoardClientError && error.code === 'conflict')
+  await b.mutateBoardEntry({ ...removal, entryId: 'active', operationId: 'delete-later' })
+  await assert.rejects(a.emptyTrash(command), (error) => error instanceof BoardClientError && error.code === 'conflict')
+  assert.deepEqual((await b.listBoard()).trash!.map((entry) => entry.id), ['active'])
+  assert.deepEqual(browser.values, storedBefore)
+  assert.equal(working.subtitle, 'Synthetic unsaved change')
+  assert.deepEqual(loadCurrentQuotation(browser.storage).quotation, working)
 })

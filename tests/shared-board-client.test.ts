@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createQuotation, createRow } from '../src/features/quotation/model.ts'
 import { BOARD_MAX_BYTES, BOARD_REQUEST_MAX_BYTES } from '../src/features/quotation-board/board-contract.ts'
 import { BoardClientError, createBoardClient } from '../src/features/quotation-board/board-client.ts'
-import type { BoardEntryMutationCommand, BoardEntryMutationResponse, BoardSaveCommand, BoardSaveResponse } from '../src/features/quotation-board/shared-board-types.ts'
+import type { BoardEmptyTrashCommand, BoardEmptyTrashResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardSaveCommand, BoardSaveResponse } from '../src/features/quotation-board/shared-board-types.ts'
 
 function command(): BoardSaveCommand {
   return {
@@ -354,4 +354,25 @@ test('delete and restore send guarded commands and validate their exact acknowle
     await assert.rejects(createBoardClient(async () => json({}, 404)).mutateBoardEntry(value), assertCommitState('not-found', false))
     await assert.rejects(createBoardClient(async () => { throw new Error('Synthetic lost response') }).mutateBoardEntry(value), assertCommitState('network', true))
   }
+})
+
+test('empty trash sends the confirmed board version and validates its acknowledgement before reporting success', async () => {
+  const command: BoardEmptyTrashCommand = { type: 'empty-trash', operationId: 'empty-trash-1', epoch: 'initial', expectedRevision: 4 }
+  const response: BoardEmptyTrashResponse = { type: 'empty-trash', operationId: command.operationId, epoch: command.epoch, revision: 5 }
+  const client = createBoardClient(async (url, init) => {
+    assert.equal(url, '/api/quotation-board')
+    assert.equal(init?.method, 'POST')
+    assert.equal(init?.credentials, 'same-origin')
+    assert.deepEqual(JSON.parse(String(init?.body)), command)
+    return json(response)
+  })
+  assert.deepEqual(await client.emptyTrash(command), response)
+  for (const changes of [{ type: 'delete' }, { operationId: 'another-operation' }, { epoch: crypto.randomUUID() }, { revision: 6 }]) {
+    await assert.rejects(createBoardClient(async () => json({ ...response, ...changes })).emptyTrash(command), assertCommitState('invalid', true))
+  }
+  await assert.rejects(createBoardClient(async () => json({}, 409)).emptyTrash(command), assertCommitState('conflict', false))
+  await assert.rejects(createBoardClient(async () => { throw new Error('Synthetic lost response') }).emptyTrash(command), assertCommitState('network', true))
+  let calls = 0
+  await assert.rejects(createBoardClient(async () => { calls++; return json(response) }).emptyTrash({ ...command, expectedRevision: -1 }), assertCommitState('invalid', false))
+  assert.equal(calls, 0)
 })

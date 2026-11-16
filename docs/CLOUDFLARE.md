@@ -471,6 +471,11 @@ migration with the existing account/database. The CI deploy step does not apply
 migrations or require additional token permissions. No new resource or paid plan
 is needed. See [the trash contract](QUOTATION-BOARD.md#trash-and-restoration) for
 retention, capacity, stale-command protection and recovery boundaries.
+Confirmed manual emptying reuses those tables and the existing metadata write
+token; it requires no further migration or remote provisioning. It removes trash
+snapshots only, preserving active entries, categories, bounded history and
+deleted-ID markers. Its reviewed global revision/epoch must still match before
+the atomic batch can delete anything.
 
 D1 saves atomically apply the target revision check, category creation when
 needed, prior-entry snapshot and updated entry. The database retains the latest

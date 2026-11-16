@@ -29,6 +29,8 @@ pricing rules and graphic requirements belong in [PRODUCTO.md](docs/PRODUCTO.md)
 The quotation header logo also opens the board. Saved quotations appear in one
 searchable grid, newest updates first, without category controls or headings.
 Existing category metadata and pending saves remain compatible.
+The trash offers confirmed manual emptying, preserving the open working copy and
+blocking the action if the board changed after confirmation was opened.
 
 ## Local setup
 

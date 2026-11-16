@@ -1,5 +1,5 @@
-import { readBoardEntryMutationCommand, readBoardSaveCommand } from '../features/quotation-board/board-contract.ts'
-import type { BoardEntryMutationCommand, BoardSaveCommand } from '../features/quotation-board/shared-board-types.ts'
+import { readBoardEmptyTrashCommand, readBoardEntryMutationCommand, readBoardSaveCommand } from '../features/quotation-board/board-contract.ts'
+import type { BoardEmptyTrashCommand, BoardEntryMutationCommand, BoardSaveCommand } from '../features/quotation-board/shared-board-types.ts'
 import { createD1BoardRepository, D1_BOARD_ENTRY_MAX_BYTES, D1BoardError, type D1BoardDatabase } from './cloudflare-board-store.ts'
 
 export const D1_BOARD_REQUEST_MAX_BYTES = D1_BOARD_ENTRY_MAX_BYTES + 4096
@@ -24,7 +24,7 @@ function response(value: unknown, status = 200): Response {
   })
 }
 
-async function readCommand(request: Request): Promise<BoardSaveCommand | BoardEntryMutationCommand> {
+async function readCommand(request: Request): Promise<BoardSaveCommand | BoardEntryMutationCommand | BoardEmptyTrashCommand> {
   if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(request.headers.get('content-type') ?? '')) throw new RequestError(415, 'media-type')
   const length = request.headers.get('content-length')
   if (length !== null && !/^\d+$/.test(length)) throw new RequestError(400, 'invalid')
@@ -52,6 +52,7 @@ async function readCommand(request: Request): Promise<BoardSaveCommand | BoardEn
     text += decoder.decode()
     if (length !== null && byteCount !== Number(length)) throw new RequestError(400, 'invalid')
     const value: unknown = JSON.parse(text)
+    if (typeof value === 'object' && value !== null && 'type' in value && value.type === 'empty-trash') return readBoardEmptyTrashCommand(value)
     return typeof value === 'object' && value !== null && 'type' in value && value.type !== 'save'
       ? readBoardEntryMutationCommand(value) : readBoardSaveCommand(value)
   } catch (error) {
@@ -95,6 +96,7 @@ export async function serveCloudflareQuotationBoard(
     const now = (dependencies.now ?? (() => new Date()))()
     if (request.method === 'GET') return response(entryId === null ? await repository.list(now) : await repository.detail(entryId))
     const command = await readCommand(request)
+    if (command.type === 'empty-trash') return response(await repository.emptyTrash(command))
     return response(command.type === 'save' ? await repository.save(command, now, dependencies.createId) : await repository.mutate(command, now))
   } catch (error) {
     if (error instanceof RequestError) return response({ error: error.code, message: error.status === 413 ? messages.capacity : 'La solicitud del tablero no es válida. Tu presupuesto se conserva.' }, error.status)

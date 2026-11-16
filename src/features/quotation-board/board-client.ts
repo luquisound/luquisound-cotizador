@@ -2,8 +2,9 @@ import {
   BOARD_MAX_BYTES, BOARD_REQUEST_MAX_BYTES, quotationBaseline, readBoardDetailResponse,
   readBoardListResponse, readBoardSaveCommand, readBoardSaveResponse,
   readBoardEntryMutationCommand, readBoardEntryMutationResponse,
+  readBoardEmptyTrashCommand, readBoardEmptyTrashResponse,
 } from './board-contract.ts'
-import type { BoardDetailResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardListResponse, BoardSaveCommand, BoardSaveResponse } from './shared-board-types.ts'
+import type { BoardDetailResponse, BoardEmptyTrashCommand, BoardEmptyTrashResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardListResponse, BoardSaveCommand, BoardSaveResponse } from './shared-board-types.ts'
 
 export type BoardClientErrorCode = 'unavailable' | 'access' | 'conflict' | 'not-found' | 'invalid' | 'network' | 'capacity'
   | 'category-exists' | 'category-missing'
@@ -37,6 +38,7 @@ export interface BoardClient {
   getBoardEntry(entryId: string, signal?: AbortSignal): Promise<BoardDetailResponse>
   saveBoardEntry(command: BoardSaveCommand, signal?: AbortSignal): Promise<BoardSaveResponse>
   mutateBoardEntry(command: BoardEntryMutationCommand, signal?: AbortSignal): Promise<BoardEntryMutationResponse>
+  emptyTrash(command: BoardEmptyTrashCommand, signal?: AbortSignal): Promise<BoardEmptyTrashResponse>
 }
 
 function aborted(): DOMException {
@@ -226,6 +228,20 @@ export function createBoardClient(
       if (result.type !== submitted.type || result.operationId !== submitted.operationId
         || result.epoch !== submitted.epoch || result.entry.id !== submitted.entryId
         || result.entry.revision !== submitted.expectedRevision + 1) {
+        throw new BoardClientError('invalid', true)
+      }
+      return result
+    },
+    async emptyTrash(command, signal) {
+      let submitted: BoardEmptyTrashCommand
+      try { submitted = readBoardEmptyTrashCommand(structuredClone(command)) }
+      catch { throw new BoardClientError('invalid') }
+      const result = await request('/api/quotation-board', {
+        method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(submitted),
+      }, readBoardEmptyTrashResponse, false, signal)
+      if (result.operationId !== submitted.operationId || result.epoch !== submitted.epoch
+        || result.revision !== submitted.expectedRevision + 1) {
         throw new BoardClientError('invalid', true)
       }
       return result

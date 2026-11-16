@@ -5,7 +5,7 @@ import {
 } from '../features/quotation-board/board-contract.ts'
 import type { BoardCategory, BoardEntry } from '../features/quotation-board/board-types.ts'
 import type {
-  BoardDetailResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardListResponse,
+  BoardDetailResponse, BoardEmptyTrashCommand, BoardEmptyTrashResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardListResponse,
   BoardSaveCommand, BoardSaveResponse, BoardTrashEntrySummary, SharedBoardEntry,
 } from '../features/quotation-board/shared-board-types.ts'
 
@@ -45,6 +45,7 @@ interface Metadata {
   category_count: number
   entry_bytes: number
   category_bytes: number
+  write_token: string
 }
 
 interface CategoryRecord extends BoardCategory { name_key: string; json_bytes: number }
@@ -59,7 +60,7 @@ interface TrashRecord extends EntryRecord {
 }
 interface TrashSummaryRecord extends SummaryRecord { deleted_at: string; expires_at: string }
 
-const metaSql = 'SELECT epoch, revision, entry_count, category_count, entry_bytes, category_bytes FROM quotation_board_meta WHERE id = 1'
+const metaSql = 'SELECT epoch, revision, entry_count, category_count, entry_bytes, category_bytes, write_token FROM quotation_board_meta WHERE id = 1'
 const categoriesSql = 'SELECT id, name, name_key, json_bytes FROM quotation_board_categories ORDER BY name_key, id'
 const summarySql = 'SELECT id, name, category_id, revision, updated_at, title, subtitle, pending FROM quotation_board_entries ORDER BY updated_at DESC, id'
 const entrySql = 'SELECT entry_json, json_bytes FROM quotation_board_entries WHERE id = ?'
@@ -78,7 +79,7 @@ function rows<T>(result: D1BoardResult<T> | undefined): T[] {
 }
 
 function metadata(value: Metadata | undefined): Metadata {
-  if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0
+  if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || typeof value.write_token !== 'string'
     || ![value.entry_count, value.category_count].every((count) => Number.isSafeInteger(count) && count >= 0 && count <= 100)
     || ![value.entry_bytes, value.category_bytes].every((size) => Number.isSafeInteger(size) && size >= 0)
     || value.entry_bytes + value.category_bytes > BOARD_MAX_BYTES
@@ -120,7 +121,7 @@ function trashEntry(record: TrashRecord): { entry: SharedBoardEntry; summary: Bo
   return { entry, summary: readBoardTrashEntrySummary(summary) }
 }
 
-async function commandHash(command: BoardSaveCommand | BoardEntryMutationCommand): Promise<string> {
+async function commandHash(command: BoardSaveCommand | BoardEntryMutationCommand | BoardEmptyTrashCommand): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(command)))
   return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('')
 }
@@ -332,5 +333,38 @@ export function createD1BoardRepository(database: D1BoardDatabase) {
     return fail('conflict')
   }
 
-  return { list, detail, save, mutate }
+  async function emptyTrash(command: BoardEmptyTrashCommand): Promise<BoardEmptyTrashResponse> {
+    const revision = command.expectedRevision + 1
+    if (!Number.isSafeInteger(revision)) return fail('capacity')
+    const operationToken = `empty-trash:${command.operationId}:`
+    const token = `${operationToken}${await commandHash(command)}`
+    const response: BoardEmptyTrashResponse = { type: 'empty-trash', epoch: command.epoch, operationId: command.operationId, revision }
+    const result = await database.batch([database.prepare(metaSql)])
+    const meta = metadata(rows(result[0])[0] as unknown as Metadata | undefined)
+    if (meta.epoch !== command.epoch) return fail('conflict')
+    if (meta.revision === revision && meta.write_token === token) return response
+    if (meta.write_token.startsWith(operationToken)) return fail('conflict')
+    if (meta.revision !== command.expectedRevision) return fail('conflict')
+    try {
+      const written = await database.batch([
+        database.prepare('UPDATE quotation_board_meta SET revision = revision + 1, write_token = ? WHERE id = 1 AND epoch = ? AND revision = ?')
+          .bind(token, command.epoch, command.expectedRevision),
+        database.prepare(`DELETE FROM quotation_board_trash WHERE ${guardSql}`).bind(token),
+      ])
+      if (!written.every((item) => item.success)) return fail()
+      if (written[0]?.meta.changes === 1) return response
+    } catch {
+      // The token confirms a lost commit response without deleting a later trash state.
+      const confirmed = await database.batch([database.prepare(metaSql)])
+      const actual = metadata(rows(confirmed[0])[0] as unknown as Metadata | undefined)
+      if (actual.epoch === command.epoch && actual.revision === revision && actual.write_token === token) return response
+      return fail(actual.epoch !== command.epoch || actual.revision !== command.expectedRevision ? 'conflict' : 'storage')
+    }
+    const confirmed = await database.batch([database.prepare(metaSql)])
+    const actual = metadata(rows(confirmed[0])[0] as unknown as Metadata | undefined)
+    if (actual.epoch === command.epoch && actual.revision === revision && actual.write_token === token) return response
+    return fail('conflict')
+  }
+
+  return { list, detail, save, mutate, emptyTrash }
 }

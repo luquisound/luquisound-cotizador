@@ -48,6 +48,20 @@ export interface BoardEntryMutationCommand {
   expectedRevision: number
 }
 
+export interface BoardEmptyTrashCommand {
+  type: 'empty-trash'
+  operationId: string
+  epoch: string
+  expectedRevision: number
+}
+
+export interface BoardEmptyTrashResponse {
+  type: 'empty-trash'
+  operationId: string
+  epoch: string
+  revision: number
+}
+
 export type BoardEntryMutationResponse = {
   type: 'delete'
   epoch: string

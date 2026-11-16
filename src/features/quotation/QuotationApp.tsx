@@ -33,7 +33,7 @@ import { BoardClientError } from '../quotation-board/board-client'
 import { cloneBoardQuotation, quotationBaseline } from '../quotation-board/board-contract'
 import { useSharedBoard } from '../quotation-board/useSharedBoard'
 import type { BoardSaveRequest } from '../quotation-board/board-types'
-import type { BoardEntryMutationCommand, BoardListResponse, BoardSaveCommand, BoardWorkingContext } from '../quotation-board/shared-board-types'
+import type { BoardEmptyTrashCommand, BoardEntryMutationCommand, BoardListResponse, BoardSaveCommand, BoardWorkingContext } from '../quotation-board/shared-board-types'
 import './shared-board.css'
 
 const BoardScreen = lazy(() => import('../quotation-board/BoardScreen').then((module) => ({ default: module.BoardScreen })))
@@ -289,6 +289,11 @@ export default function QuotationApp() {
       persistBoardSession()
     }
     return result
+  }
+
+  async function emptyBoardTrash(command: BoardEmptyTrashCommand) {
+    if (boardAttempt.current?.uncertain || boardSavingRef.current) throw new Error('Confirmá el guardado pendiente antes de continuar.')
+    return board.emptyTrash(command)
   }
 
   async function openBoardSave(destination: BoardDestination | null = null) {
@@ -881,8 +886,9 @@ export default function QuotationApp() {
           onOpen={(entryId) => requestBoardDestination({ kind: 'open', entryId })}
           onBack={() => navigateBoard(false)} onNew={startNewQuotation}
           onLoadPreview={board.loadEntry} previewErrors={board.previewErrors}
-          epoch={board.list?.epoch} trash={board.list?.trash ?? []}
+          epoch={board.list?.epoch} revision={board.list?.revision} trash={board.list?.trash ?? []}
           actionsDisabled={boardRetryPending || boardSaving} onMutate={mutateBoardEntry}
+          onEmptyTrash={emptyBoardTrash}
           onRefresh={() => { setBoardActionError(''); void board.refresh() }}
         /></Suspense>}
       </div>

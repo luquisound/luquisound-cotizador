@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { calculateQuotation } from '../quotation/calculation.ts'
 import { BoardClientError, createBoardClient } from './board-client.ts'
 import type { BoardEntry } from './board-types.ts'
-import type { BoardDetailResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardEntrySummary, BoardListResponse, BoardSaveCommand, BoardSaveResponse } from './shared-board-types.ts'
+import type { BoardDetailResponse, BoardEmptyTrashCommand, BoardEmptyTrashResponse, BoardEntryMutationCommand, BoardEntryMutationResponse, BoardEntrySummary, BoardListResponse, BoardSaveCommand, BoardSaveResponse } from './shared-board-types.ts'
 
 interface DetailRequest {
   epoch: string | null
@@ -259,6 +259,36 @@ export function useSharedBoard({ enabled }: { enabled: boolean }) {
     }
   }, [client, invalidateListRequest, publishEntries, refresh])
 
+  const emptyTrash = useCallback(async (command: BoardEmptyTrashCommand): Promise<BoardEmptyTrashResponse> => {
+    const controller = new AbortController()
+    saveRequests.current.add(controller)
+    mutationSequence.current += 1
+    invalidateListRequest()
+    try {
+      const received = await client.emptyTrash(command, controller.signal)
+      if (!mounted.current || controller.signal.aborted) throw abortError()
+      const current = listRef.current
+      if (current && (current.epoch !== received.epoch || current.revision > received.revision)) {
+        throw new BoardClientError('conflict')
+      }
+      mutationSequence.current += 1
+      invalidateListRequest()
+      if (current?.epoch === received.epoch) {
+        const next = { ...current, revision: received.revision, trash: [] }
+        listRef.current = next
+        setList(next)
+      }
+      setError(null)
+      void refresh()
+      return received
+    } catch (cause: unknown) {
+      void refresh()
+      throw cause
+    } finally {
+      saveRequests.current.delete(controller)
+    }
+  }, [client, invalidateListRequest, refresh])
+
   useEffect(() => {
     mounted.current = true
     const details = detailRequests.current
@@ -291,5 +321,5 @@ export function useSharedBoard({ enabled }: { enabled: boolean }) {
     }
   }, [enabled, refresh])
 
-  return { list, entries, loading, error, refresh, loadEntry, save, mutate, previewErrors, loadingEntries }
+  return { list, entries, loading, error, refresh, loadEntry, save, mutate, emptyTrash, previewErrors, loadingEntries }
 }
