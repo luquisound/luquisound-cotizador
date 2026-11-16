@@ -786,6 +786,11 @@ in-memory design prototype has been retired. Vite alone does not run the board
 API. See [QUOTATION-BOARD.md](QUOTATION-BOARD.md) for the implemented contract,
 operational status and remaining device acceptance.
 The quotation header logo opens the board without replacing the working copy.
+Both that logo and the Tablero button always open the list at `#tablero`.
+Trash has its own `#tablero/papelera` route. Direct links, reload and browser
+Back/Forward restore the view identified by the hash. Search remains available
+when returning to the list, while confirmations from the abandoned view close
+without submitting or replaying a command.
 Cards remain fully clickable with accessible action names, without a visible
 "Abrir presupuesto" label.
 

@@ -2,11 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { calculateQuotation } from '../quotation/calculation'
 import { BoardQuotationThumbnail } from './BoardQuotationThumbnail'
 import { BoardEntryActionDialog } from './BoardEntryActionDialog'
-import type { BoardCardEntry } from './board-types'
+import type { BoardCardEntry, BoardView } from './board-types'
 import type { BoardEmptyTrashCommand, BoardEntryMutationCommand, BoardTrashEntrySummary } from './shared-board-types'
 import './board-screen.css'
 
 interface BoardScreenProps {
+  view: BoardView | null
+  onChangeView: (view: BoardView) => void
   entries: readonly BoardCardEntry[]
   activeEntryId: string | null
   onOpen: (id: string) => void
@@ -62,14 +64,15 @@ function EntryPreview({ entry, failed, onLoad }: {
 }
 
 export function BoardScreen({
-  entries, activeEntryId, onOpen, onBack, onNew, loading = false, error,
+  view, onChangeView, entries, activeEntryId, onOpen, onBack, onNew, loading = false, error,
   openingEntryId, onRefresh, onLoadPreview, previewErrors,
   epoch, revision, trash = [], actionsDisabled = false, onMutate, onEmptyTrash,
 }: BoardScreenProps) {
   const [query, setQuery] = useState('')
-  const [showTrash, setShowTrash] = useState(false)
+  const showTrash = view === 'trash'
   const [action, setAction] = useState<{ command: BoardEntryMutationCommand | BoardEmptyTrashCommand; name: string; count?: number } | null>(null)
   const [notice, setNotice] = useState('')
+  const [previousView, setPreviousView] = useState(view)
   const actionTrigger = useRef<HTMLElement | null>(null)
   const trashButton = useRef<HTMLButtonElement>(null)
   const searchId = useId()
@@ -78,6 +81,13 @@ export function BoardScreen({
   const visibleEntries = entries.filter((entry) => searchKey(`${entry.name} ${entry.quotation?.title ?? entry.title ?? ''} ${entry.quotation?.subtitle ?? entry.subtitle ?? ''}`).includes(normalizedQuery))
     .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
   const resultCount = visibleEntries.length
+
+  // Discard the previous route's confirmation before rendering the new view.
+  if (previousView !== view) {
+    setPreviousView(view)
+    setAction(null)
+    setNotice('')
+  }
 
   function chooseAction(type: BoardEntryMutationCommand['type'], entry: { id: string; name: string; revision: number }) {
     if (!epoch || !onMutate || actionsDisabled) return
@@ -118,7 +128,7 @@ export function BoardScreen({
         <div className="board-heading-actions">
           <button type="button" className="button secondary" onClick={onBack}>Volver al presupuesto</button>
           <button type="button" className="button primary" onClick={onNew}>Nuevo presupuesto</button>
-          <button ref={trashButton} type="button" className="button secondary" aria-pressed={showTrash} onClick={() => { setShowTrash(!showTrash); setNotice('') }}>{showTrash ? 'Ver presupuestos' : `Papelera (${trash.length})`}</button>
+          <button ref={trashButton} type="button" className="button secondary" aria-pressed={showTrash} onClick={() => onChangeView(showTrash ? 'list' : 'trash')}>{showTrash ? 'Ver presupuestos' : `Papelera (${trash.length})`}</button>
         </div>
       </header>
 
@@ -171,7 +181,7 @@ export function BoardScreen({
       </div>
       {showTrash && <section className="board-trash" aria-label="Papelera">
         <div className="board-trash-heading">
-          <h2>Papelera</h2>
+          <h2 tabIndex={-1}>Papelera</h2>
           {onEmptyTrash && <button className="button secondary" type="button" disabled={trash.length === 0 || actionsDisabled || loading || Boolean(error) || !epoch || revision === undefined || openingEntryId != null} onClick={chooseEmptyTrash}>Vaciar papelera</button>}
         </div>
         <p>Los presupuestos eliminados se pueden restaurar durante 30 días.</p>

@@ -60,6 +60,10 @@ yellow header, official assets, fonts and calculation rules.
 - The board preserves search during editor navigation. Controls
   remain keyboard accessible and at least 48 CSS pixels high on touch screens.
 - The quotation header logo opens the board without replacing the working copy.
+  Both that logo and the Tablero button always open the list at `#tablero`.
+  Trash uses `#tablero/papelera`. The visible view follows direct links, reload
+  and browser Back/Forward. Navigating discards the previous view's confirmations
+  without submitting a command, while retaining search and the working copy.
   Cards open on press and retain accessible action names without a visible
   "Abrir presupuesto" label.
 

@@ -83,7 +83,11 @@ this stage.
   category controls or section headings. Keep newest updates first in one grid,
   preserve existing category metadata on replacement, and create new entries
   without a category. The quotation header logo opens the board without replacing
-  the working copy. Cards open on press without a visible "Abrir presupuesto"
+  the working copy. Use `#tablero` for the list and `#tablero/papelera` for trash;
+  the logo and Tablero button always open the list. Direct links, reload and
+  browser history must restore the corresponding view. Route changes discard
+  view-specific confirmations without submitting commands or resetting search.
+  Cards open on press without a visible "Abrir presupuesto"
   label; retain their accessible action names. Preserve existing local catalogue products,
   approved prices and the shared-catalogue cache without deletion or migration.
   A host/origin change does not migrate existing browser recovery or catalogue

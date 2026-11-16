@@ -31,6 +31,9 @@ searchable grid, newest updates first, without category controls or headings.
 Existing category metadata and pending saves remain compatible.
 The trash offers confirmed manual emptying, preserving the open working copy and
 blocking the action if the board changed after confirmation was opened.
+`#tablero` opens the quotation list and `#tablero/papelera` opens trash. The header
+logo and Tablero button always return to the list; direct links, reload and
+browser Back/Forward follow the URL without replacing the working quotation.
 
 ## Local setup
 

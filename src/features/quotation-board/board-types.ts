@@ -1,5 +1,7 @@
 import type { Quotation } from '../quotation/model.ts'
 
+export type BoardView = 'list' | 'trash'
+
 export interface BoardCategory {
   id: string
   name: string

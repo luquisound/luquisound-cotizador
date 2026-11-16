@@ -32,7 +32,7 @@ import { Dialog } from './QuotationDialog'
 import { BoardClientError } from '../quotation-board/board-client'
 import { cloneBoardQuotation, quotationBaseline } from '../quotation-board/board-contract'
 import { useSharedBoard } from '../quotation-board/useSharedBoard'
-import type { BoardSaveRequest } from '../quotation-board/board-types'
+import type { BoardSaveRequest, BoardView } from '../quotation-board/board-types'
 import type { BoardEmptyTrashCommand, BoardEntryMutationCommand, BoardListResponse, BoardSaveCommand, BoardWorkingContext } from '../quotation-board/shared-board-types'
 import './shared-board.css'
 
@@ -55,6 +55,11 @@ function initialData() {
 type RowEditingState = { kind: 'new'; row: QuotationRow } | { kind: 'existing'; rowId: string }
 type BoardDestination = { kind: 'open'; entryId: string } | { kind: 'new' }
 interface BoardSaveAttempt { signature: string; command: BoardSaveCommand; baseline: string; uncertain: boolean }
+
+function readBoardView(hash: string): BoardView | null {
+  if (hash === '#tablero/papelera') return 'trash'
+  return hash === '#tablero' ? 'list' : null
+}
 
 function hasUnsavedBoardChanges(quotation: Quotation, context: BoardWorkingContext | null): boolean {
   if (!context) return hasQuotationContent(quotation)
@@ -93,9 +98,11 @@ export default function QuotationApp() {
   const rowEditorTrigger = useRef<HTMLElement | null>(null)
   const discountTrigger = useRef<HTMLElement | null>(null)
   const generation = useRef(0)
-  const [boardOpen, setBoardOpen] = useState(() => window.location.hash === '#tablero')
+  const [boardView, setBoardView] = useState(() => readBoardView(window.location.hash))
+  const boardOpen = boardView !== null
   const [boardVisited, setBoardVisited] = useState(boardOpen)
   const boardOpenRef = useRef(boardOpen)
+  const boardViewRef = useRef(boardView)
   const [boardContext, setBoardContext] = useState<BoardWorkingContext | null>(initial.current.boardContext ?? null)
   const boardContextRef = useRef(boardContext)
   const [boardSaveOpen, setBoardSaveOpen] = useState(false)
@@ -110,7 +117,7 @@ export default function QuotationApp() {
   const afterBoardSave = useRef<BoardDestination | null>(null)
   const boardLoadToken = useRef(0)
   const boardSavePreparation = useRef(0)
-  const boardScroll = useRef(0)
+  const boardScroll = useRef({ list: 0, trash: 0 })
   const boardButton = useRef<HTMLButtonElement>(null)
   const boardSaveButton = useRef<HTMLButtonElement>(null)
   const [initialAttempt] = useState<BoardSaveAttempt | null>(() => initial.current.boardPendingSave ? {
@@ -188,7 +195,7 @@ export default function QuotationApp() {
     updateBoardContext(null)
     if (!boardAttempt.current?.uncertain) boardAttempt.current = null
     setBoardDestination(null)
-    navigateBoard(false)
+    navigateBoard(null)
     recoveryWriteAllowed.current = true
     setRecoveryEnabled(true)
     try {
@@ -210,21 +217,23 @@ export default function QuotationApp() {
     catch { setRecoveryError('El tablero se guardó, pero no se pudo actualizar la recuperación de este navegador.') }
   }
 
-  function navigateBoard(open: boolean) {
+  function navigateBoard(view: BoardView | null) {
     boardLoadToken.current += 1
     boardSavePreparation.current += 1
     setBoardPreparing(false)
     setBoardOpeningId(null)
-    if (boardOpenRef.current) boardScroll.current = window.scrollY
-    boardOpenRef.current = open
-    setBoardOpen(open)
-    if (open) setBoardVisited(true)
+    const previous = boardViewRef.current
+    if (previous !== null) boardScroll.current[previous] = window.scrollY
+    boardViewRef.current = view
+    boardOpenRef.current = view !== null
+    setBoardView(view)
+    if (view !== null) setBoardVisited(true)
     const url = new URL(window.location.href)
-    const hash = open ? '#tablero' : '#quotation'
+    const hash = view === 'trash' ? '#tablero/papelera' : view === 'list' ? '#tablero' : '#quotation'
     if (url.hash !== hash) { url.hash = hash; window.history.pushState(null, '', url) }
     window.requestAnimationFrame(() => {
-      window.scrollTo(0, open ? boardScroll.current : 0)
-      document.querySelector<HTMLElement>(open ? '.quotation-board h1' : '.quotation-heading-edit')?.focus({ preventScroll: true })
+      window.scrollTo(0, view === null ? 0 : boardScroll.current[view])
+      document.querySelector<HTMLElement>(view === 'trash' ? '.board-trash h2' : view === 'list' ? '.quotation-board h1' : '.quotation-heading-edit')?.focus({ preventScroll: true })
     })
   }
 
@@ -259,7 +268,7 @@ export default function QuotationApp() {
       setOrderUndo(null)
       setBoardDestination(null)
       persistBoardSession()
-      navigateBoard(false)
+      navigateBoard(null)
     } catch (cause: unknown) {
       if (ticket === boardLoadToken.current) setBoardActionError(cause instanceof Error ? cause.message : 'No se pudo abrir el presupuesto. Tu trabajo se conserva.')
     } finally {
@@ -410,10 +419,13 @@ export default function QuotationApp() {
       boardSavePreparation.current += 1
       setBoardPreparing(false)
       setBoardOpeningId(null)
-      const open = window.location.hash === '#tablero'
-      boardOpenRef.current = open
-      setBoardOpen(open)
-      if (open) setBoardVisited(true)
+      const view = readBoardView(window.location.hash)
+      const previous = boardViewRef.current
+      if (previous !== null && previous !== view) boardScroll.current[previous] = window.scrollY
+      boardViewRef.current = view
+      boardOpenRef.current = view !== null
+      setBoardView(view)
+      if (view !== null) setBoardVisited(true)
       setDialog(null)
       setRowEditing(null)
       setPriceEditing(null)
@@ -422,6 +434,9 @@ export default function QuotationApp() {
         setBoardSaveOpen(false)
         afterBoardSave.current = null
       }
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>(view === 'trash' ? '.board-trash h2' : view === 'list' ? '.quotation-board h1' : '.quotation-heading-edit')?.focus({ preventScroll: true })
+      })
     }
     window.addEventListener('popstate', onNavigation)
     window.addEventListener('hashchange', onNavigation)
@@ -818,7 +833,7 @@ export default function QuotationApp() {
         <div id="quotation">
           <QuotationPreview
             quotation={quotation}
-            onOpenBoard={() => { setBoardActionError(''); navigateBoard(true) }}
+            onOpenBoard={() => { setBoardActionError(''); navigateBoard('list') }}
             onEditHeader={() => setDialog('header')}
             onChangeDocumentType={(documentType) => { if (documentType !== (quotation.documentType ?? 'audio')) updateQuotation({ ...quotation, documentType }) }}
             onEditRow={editRow}
@@ -845,7 +860,7 @@ export default function QuotationApp() {
         </div>
         <nav className="workspace-options" aria-label="Opciones del presupuesto">
           <button ref={boardSaveButton} className="button primary" type="button" data-board-save-trigger disabled={boardPreparing || boardSaving} onClick={() => { void openBoardSave() }}>{boardPreparing ? 'Abriendo guardado…' : boardRetryPending ? 'Reintentar guardado' : 'Guardar en tablero'}</button>
-          <button ref={boardButton} className="button secondary" type="button" onClick={() => { setBoardActionError(''); navigateBoard(true) }}>Tablero</button>
+          <button ref={boardButton} className="button secondary" type="button" onClick={() => { setBoardActionError(''); navigateBoard('list') }}>Tablero</button>
           <button ref={bulkButton} className="button secondary" type="button" onClick={() => setDialog('bulk')}>Pegar códigos o nombres</button>
           <div ref={orderControls} className="quotation-order-control" role="group" aria-label="Restaurar y deshacer el orden del presupuesto">
             <button className="button secondary" type="button" data-order-action="restore" disabled={!canRestoreOrder} onClick={restoreOrder}>Restaurar orden predeterminado</button>
@@ -878,13 +893,14 @@ export default function QuotationApp() {
       </div>
       <div hidden={!boardOpen}>
         {boardVisited && <Suspense fallback={<p className="board-service-notice" role="status">Abriendo tablero…</p>}><BoardScreen
+          view={boardView} onChangeView={navigateBoard}
           entries={(board.list?.entries ?? []).map((entry) => ({
             ...entry, quotation: board.entries.get(entry.id)?.revision === entry.revision ? board.entries.get(entry.id)?.quotation : undefined,
           }))}
           activeEntryId={boardContext?.epoch === board.list?.epoch ? boardContext?.entryId ?? null : null}
           loading={board.loading} error={boardActionError || board.error} openingEntryId={boardOpeningId}
           onOpen={(entryId) => requestBoardDestination({ kind: 'open', entryId })}
-          onBack={() => navigateBoard(false)} onNew={startNewQuotation}
+          onBack={() => navigateBoard(null)} onNew={startNewQuotation}
           onLoadPreview={board.loadEntry} previewErrors={board.previewErrors}
           epoch={board.list?.epoch} revision={board.list?.revision} trash={board.list?.trash ?? []}
           actionsDisabled={boardRetryPending || boardSaving} onMutate={mutateBoardEntry}
