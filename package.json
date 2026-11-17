@@ -19,6 +19,11 @@
     "node": "^22.12.0"
   },
   "packageManager": "npm@10.9.8",
+  "overrides": {
+    "@vercel/oidc@3.8.10": {
+      "@vercel/cli-config": "0.3.6"
+    }
+  },
   "dependencies": {
     "@dnd-kit/dom": "0.5.1",
     "@dnd-kit/react": "0.5.1",
