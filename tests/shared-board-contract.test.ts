@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { calculateQuotation } from '../src/features/quotation/calculation.ts'
 import { createQuotation, createRow, type Quotation } from '../src/features/quotation/model.ts'
 import { setRowFactoryMode } from '../src/features/quotation/factory-mode.ts'
 import { createHarnessPresetRow } from '../src/features/quotation/harness-preset.ts'
@@ -121,6 +122,17 @@ test('the board accepts name-only shells and explicit zero or included without t
   const saved = parseBoardDocument(serializeBoardDocument(board(entry(quote)))).entries[0]!
   assert.equal(saved.quotation.rows[0]!.unitPrice, '0')
   assert.equal(saved.quotation.rows[1]!.priceState, 'included')
+  assert.equal(summarizeBoardEntry(saved).pending, false)
+})
+
+test('exportable pending prices remain incomplete in board summaries until every price is resolved', () => {
+  const quote = quotation()
+  quote.rows.push({ ...createRow(), concept: 'Synthetic pending item' })
+  assert.equal(calculateQuotation(quote).canExport, true)
+  assert.equal(calculateQuotation(quote).isComplete, false)
+  const saved = parseBoardDocument(serializeBoardDocument(board(entry(quote)))).entries[0]!
+  assert.equal(summarizeBoardEntry(saved).pending, true)
+  saved.quotation.rows[1] = { ...saved.quotation.rows[1]!, unitPrice: '0', priceState: 'priced' }
   assert.equal(summarizeBoardEntry(saved).pending, false)
 })
 

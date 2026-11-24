@@ -56,7 +56,8 @@ export function getRowAvailabilityItem(
   const policy = getCatalogAvailabilityPolicy(provenance)
   const stored: CatalogItem = {
     id: provenance.catalogItemId, concept: row.concept, detail: row.detail,
-    section: row.section, currency: row.currency, unitPrice: row.priceState === 'included' ? '0' : row.unitPrice,
+    section: row.section, currency: row.currency,
+    unitPrice: row.priceState === 'priced' ? row.unitPrice : row.priceState === 'included' ? '0' : '',
     ...(provenance.supplier === undefined ? {} : { supplier: provenance.supplier }),
     ...(provenance.sku === undefined ? {} : { sku: provenance.sku }),
     ...(provenance.source === undefined ? {} : { source: provenance.source }),

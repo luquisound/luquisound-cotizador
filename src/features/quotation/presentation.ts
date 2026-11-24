@@ -1,6 +1,6 @@
 import { readAdapterVariant } from './adapters.ts'
 import { parseQuantity } from './calculation.ts'
-import type { CalculatedRow } from './calculation.ts'
+import type { CalculatedRow, QuotationCalculation } from './calculation.ts'
 import type { QuotationRow } from './model.ts'
 
 export interface QuotationPresentationItem {
@@ -12,6 +12,20 @@ export interface QuotationPresentationItem {
 }
 
 const quantityFormatter = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 })
+
+export function presentQuotationTotal({ pendingPriceCount, rows, totals }: QuotationCalculation) {
+  if (pendingPriceCount > 0) {
+    const note = pendingPriceCount === 1
+      ? 'Queda 1 ítem con precio pendiente.'
+      : `Quedan ${pendingPriceCount} ítems con precio pendiente.`
+    if (pendingPriceCount === rows.length) return { label: 'TOTAL PENDIENTE', note, showAmounts: false }
+    if (totals.ARS !== null || totals.USD !== null) {
+      const exclusion = pendingPriceCount === 1 ? 'Su importe no está incluido en el total.' : 'Sus importes no están incluidos en el total.'
+      return { label: 'TOTAL PARCIAL', note: `${note} ${exclusion}`, showAmounts: true }
+    }
+  }
+  return { label: 'TOTAL', note: '', showAmounts: true }
+}
 
 /** Format an already validated quantity without rounding its thousandths. */
 export function formatQuantityThousandths(thousandths: number): string {

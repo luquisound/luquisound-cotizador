@@ -205,7 +205,7 @@ export function createD1BoardRepository(database: D1BoardDatabase) {
       if (entryBytes > D1_BOARD_ENTRY_MAX_BYTES || nextEntries > BOARD_MAX_ENTRIES || nextCategories > BOARD_MAX_ENTRIES
         || !Number.isSafeInteger(meta.revision + 1) || !Number.isSafeInteger(entry.revision)
         || canonicalBoardBytes(meta, meta.revision + 1, nextEntries, nextCategories, nextEntryBytes, nextCategoryBytes) > BOARD_MAX_BYTES) return fail('capacity')
-      const pending = !calculateQuotation(entry.quotation).canExport
+      const pending = !calculateQuotation(entry.quotation).isComplete
       const token = crypto.randomUUID()
       const statements = [database.prepare(`UPDATE quotation_board_meta SET revision = revision + 1, entry_count = ?, category_count = ?, entry_bytes = ?, category_bytes = ?, write_token = ? WHERE id = 1 AND epoch = ? AND revision = ?`)
         .bind(nextEntries, nextCategories, nextEntryBytes, nextCategoryBytes, token, meta.epoch, meta.revision)]
@@ -302,7 +302,7 @@ export function createD1BoardRepository(database: D1BoardDatabase) {
       } else {
         statements.push(database.prepare(`INSERT INTO quotation_board_entries (id, name, category_id, revision, updated_at, title, subtitle, pending, last_operation_id, last_operation_hash, entry_json, json_bytes) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guardSql}`)
           .bind(restored.id, restored.name, restored.categoryId, restored.revision, restored.updatedAt, restored.quotation.title, restored.quotation.subtitle,
-            calculateQuotation(restored.quotation).canExport ? 0 : 1, command.operationId, hash, entryJson, entryBytes, token))
+            calculateQuotation(restored.quotation).isComplete ? 0 : 1, command.operationId, hash, entryJson, entryBytes, token))
         statements.push(database.prepare(`DELETE FROM quotation_board_trash WHERE id = ? AND ${guardSql}`).bind(restored.id, token))
         response = { type: 'restore', epoch: meta.epoch, operationId: command.operationId, entry: publicEntry(restored) }
       }

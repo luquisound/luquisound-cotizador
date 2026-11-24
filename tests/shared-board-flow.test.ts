@@ -192,7 +192,8 @@ test('two devices keep D1 shared revisions, preserve stale drafts as new copies 
   const a: WorkingCopy = { client: server.browserClient(), browser: browserStorage('A'), quotation: partialQuotation(), context: null, raw: null }
   const b: WorkingCopy = { client: server.browserClient(), browser: browserStorage('B'), quotation: createQuotation(), context: null, raw: null }
   const original = structuredClone(a.quotation)
-  assert.equal(calculateQuotation(original).canExport, false)
+  assert.equal(calculateQuotation(original).canExport, true)
+  assert.equal(calculateQuotation(original).isComplete, false)
 
   await save(a, 'new', 'a-create', 'shared-original')
   assert.equal(a.context!.entryId, 'shared-original')
@@ -255,7 +256,8 @@ test('two devices keep D1 shared revisions, preserve stale drafts as new copies 
   assert.equal(reloadedA.context!.revision, 2)
   assert.equal((await reloadedA.client.getBoardEntry('a-independent-copy')).entry.quotation.subtitle, reloadedA.quotation.subtitle)
   assert.deepEqual(await reloadedA.client.getBoardEntry('shared-original'), bSaved)
-  assert.equal(calculateQuotation(reloadedA.quotation).canExport, false)
+  assert.equal(calculateQuotation(reloadedA.quotation).canExport, true)
+  assert.equal(calculateQuotation(reloadedA.quotation).isComplete, false)
   assert.equal(loadCurrentQuotation(b.browser.storage).boardContext!.entryId, 'shared-original')
   assert.equal(loadCurrentQuotation(b.browser.storage).boardContext!.revision, 2)
   assert.equal(server.database.count('quotation_board_versions'), 2)

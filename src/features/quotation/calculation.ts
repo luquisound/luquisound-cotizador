@@ -12,6 +12,7 @@ export type QuantityResult = { ok: true; thousandths: number } | ParseFailure
 export interface CalculatedRow {
   row: QuotationRow
   lineTotalCents: number | null
+  pendingPrice: boolean
   errors: string[]
 }
 
@@ -21,9 +22,11 @@ export interface QuotationCalculation {
   discount: CalculatedQuotationDiscount | null
   totals: Record<Currency, number | null>
   rows: CalculatedRow[]
+  pendingPriceCount: number
   itemsComplete: boolean
   conversion: ConvertedTotalsResult
   canExport: boolean
+  isComplete: boolean
   issues: string[]
 }
 
@@ -101,21 +104,27 @@ export function calculateRow(row: QuotationRow): CalculatedRow {
     const price = parseMoney(row.unitPrice)
     if (price.ok) unitCents = price.cents
     else errors.push(price.reason)
-  } else {
+  } else if (row.priceState === 'pending') {
+    // A saved pending row may retain an unapproved amount. Never charge it.
+    const retainedPrice = row.unitPrice.trim() ? parseMoney(row.unitPrice) : null
+    if (retainedPrice && !retainedPrice.ok) errors.push(retainedPrice.reason)
+    if (row.fixedServiceOrigin?.requiresPriceReview) errors.push('Revisá el importe original del servicio.')
+    const pendingPrice = errors.length === 0
     errors.push('El precio está pendiente. Ingresalo o marcá el concepto como incluido.')
+    return { row, lineTotalCents: null, pendingPrice, errors }
   }
 
   if (errors.length || !quantity.ok || unitCents === null) {
-    return { row, lineTotalCents: null, errors }
+    return { row, lineTotalCents: null, pendingPrice: false, errors }
   }
 
   // Round each nonnegative line half up to the nearest cent using integer math.
   const roundedCents = (BigInt(unitCents) * BigInt(quantity.thousandths) + 500n) / 1000n
   if (roundedCents > maximumSafeInteger) {
     errors.push('El subtotal de la fila supera el límite de cálculo seguro.')
-    return { row, lineTotalCents: null, errors }
+    return { row, lineTotalCents: null, pendingPrice: false, errors }
   }
-  return { row, lineTotalCents: Number(roundedCents), errors }
+  return { row, lineTotalCents: Number(roundedCents), pendingPrice: false, errors }
 }
 
 export function calculateQuotation(quotation: Quotation): QuotationCalculation {
@@ -144,9 +153,11 @@ export function calculateQuotation(quotation: Quotation): QuotationCalculation {
     ARS: totalOverflow ? nativeTotals.ARS : nativeTotals.ARS - (discount?.amounts.ARS ?? 0),
     USD: totalOverflow ? nativeTotals.USD : nativeTotals.USD - (discount?.amounts.USD ?? 0),
   }
-  const itemsComplete = rows.length > 0
-    && rows.every((row) => row.errors.length === 0 && row.lineTotalCents !== null)
+  const pendingPriceCount = rows.filter((row) => row.pendingPrice).length
+  const rowsReady = rows.length > 0
+    && rows.every((row) => row.lineTotalCents !== null || row.pendingPrice)
     && !totalOverflow && (discount?.errors.length ?? 0) === 0
+  const itemsComplete = rowsReady && pendingPriceCount === 0
   const conversion = convertMixedTotals(discountedNativeTotals.ARS, discountedNativeTotals.USD, quotation.exchangeRate ?? '')
   if (!conversion.ok) issues.push(conversion.reason)
   const totals: Record<Currency, number | null> = { ARS: null, USD: null }
@@ -154,17 +165,18 @@ export function calculateQuotation(quotation: Quotation): QuotationCalculation {
     totals.ARS = 0
     totals.USD = 0
   }
-  if (itemsComplete) {
+  if (rowsReady && pendingPriceCount < rows.length) {
     if (conversion.ok) {
       totals.ARS = conversion.arsCents
       totals.USD = conversion.usdCents
     } else {
-      // Without conversion, a native subtotal is a full total only for a single-currency quotation.
+      // Without conversion, only show a total when every known amount uses that currency.
       for (const currency of ['ARS', 'USD'] as const) {
-        if (rows.every(({ row }) => row.currency === currency)) totals[currency] = discountedNativeTotals[currency]
+        if (rows.every((item) => item.pendingPrice || item.row.currency === currency)) totals[currency] = discountedNativeTotals[currency]
       }
     }
   }
-  const canExport = quotation.title.trim().length > 0 && itemsComplete && conversion.ok
-  return { nativeTotals, discountedNativeTotals, discount, totals, rows, itemsComplete, conversion, canExport, issues }
+  const canExport = quotation.title.trim().length > 0 && rowsReady && conversion.ok
+  const isComplete = canExport && itemsComplete
+  return { nativeTotals, discountedNativeTotals, discount, totals, rows, pendingPriceCount, itemsComplete, conversion, canExport, isComplete, issues }
 }

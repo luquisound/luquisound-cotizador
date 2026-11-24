@@ -45,7 +45,10 @@ test('zero remains a normal valid price and blank becomes pending without approv
     const pending = updateRowUnitPrice(original, value)
     assert.equal(pending.priceState, 'pending')
     assert.equal(pending.unitPrice, value)
-    assert.equal(calculateQuotation({ ...createQuotation(), exchangeRate: '1.000', rows: [pending] }).canExport, false)
+    const calculation = calculateQuotation({ ...createQuotation(), exchangeRate: '1.000', rows: [pending] })
+    assert.equal(calculation.canExport, true)
+    assert.equal(calculation.isComplete, false)
+    assert.deepEqual(calculation.totals, { ARS: null, USD: null })
   }
 })
 

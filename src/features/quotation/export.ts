@@ -6,7 +6,7 @@ import { exchangeRateDescription } from './exchange-quote.ts'
 import { QUOTATION_GRAPHIC } from './graphic.ts'
 import { getQuotationDocumentLines } from './document-type.ts'
 import { inspectQuotationAvailability } from './quotation-availability.ts'
-import { adapterVariantQuantity, buildQuotationPresentation, formatQuantityThousandths } from './presentation.ts'
+import { adapterVariantQuantity, buildQuotationPresentation, formatQuantityThousandths, presentQuotationTotal } from './presentation.ts'
 import type { QuotationPresentationItem } from './presentation.ts'
 
 const WIDTH = 1080
@@ -107,11 +107,13 @@ function quantityLabel(row: QuotationRow): string {
   if (!quantity.ok || quantity.thousandths === 1000) return ''
   const label = formatQuantityThousandths(quantity.thousandths)
   if (row.priceState === 'included') return `${label} unidades · Sin cargo`
+  if (row.priceState === 'pending') return `${label} unidades`
   const price = parseMoney(row.unitPrice)
   return price.ok ? `${label} × ${formatMoney(price.cents, row.currency)} c/u` : ''
 }
 
 function amountLabel(result: CalculatedRow): string {
+  if (result.pendingPrice) return 'Pendiente'
   if (result.lineTotalCents === null) {
     throw new Error('Completá los campos pendientes antes de preparar la imagen.')
   }
@@ -195,6 +197,7 @@ export function renderQuotationCanvas(
 ): HTMLCanvasElement {
   const calculation = calculateQuotation(quotation)
   const discount = calculation.discount
+  const total = presentQuotationTotal(calculation)
   if (!calculation.canExport || !calculation.conversion.ok) {
     throw new Error('Completá los campos pendientes antes de preparar la imagen.')
   }
@@ -239,7 +242,7 @@ export function renderQuotationCanvas(
     0,
   ) + notesHeight + 12
   setFont(context, 80)
-  const totalRows = (['ARS', 'USD'] as const).map((currency) => {
+  const totalRows = (total.showAmounts ? ['ARS', 'USD'] as const : []).map((currency) => {
     const cents = calculation.totals[currency]
     if (cents === null) throw new Error('Completá los campos pendientes antes de preparar la imagen.')
     const amount = formatMoneyAmount(cents)
@@ -247,13 +250,15 @@ export function renderQuotationCanvas(
     return { currency, lines, height: Math.max(100, lines.length * 90 + 20) }
   })
   setFont(context, 24, BODY_FONT)
+  const pendingLines = total.note ? measureLines(context, total.note, CONTENT_WIDTH) : []
+  const pendingHeight = pendingLines.length ? pendingLines.length * 30 + 14 : 0
   const rateLines = measureLines(context, calculation.conversion.rateLabel, CONTENT_WIDTH)
   const rateSourceLines = measureLines(context, exchangeRateDescription(quotation), CONTENT_WIDTH)
   const availabilityLines = availability.hasProvisional || options.availabilityWarning
     ? measureLines(context, 'Disponibilidad a confirmar.', CONTENT_WIDTH) : []
   const rateHeight = rateLines.length * 30 + 8 + rateSourceLines.length * 30
   const availabilityHeight = availabilityLines.length ? 14 + availabilityLines.length * 30 : 0
-  const totalHeight = discountHeight + 76 + totalRows.reduce((sum, row) => sum + row.height, 0) + 18 + rateHeight + availabilityHeight + 28
+  const totalHeight = discountHeight + 76 + totalRows.reduce((sum, row) => sum + row.height, 0) + pendingHeight + 18 + rateHeight + availabilityHeight + 28
   const bodyHeight = Math.max(contentHeight, 1320 - headerHeight - 5 - totalHeight - FOOTER_HEIGHT)
   const height = Math.ceil(headerHeight + 5 + bodyHeight + totalHeight + FOOTER_HEIGHT)
   if (WIDTH * height > MAX_CANVAS_PIXELS) {
@@ -337,7 +342,7 @@ export function renderQuotationCanvas(
     drawLines(context, discountAmounts, WIDTH - MARGIN, totalY + 28 + discountLines.length * 38, 38)
     context.textAlign = 'left'
   }
-  context.fillText('TOTAL', MARGIN, totalY + discountHeight + 28)
+  context.fillText(total.label, MARGIN, totalY + discountHeight + 28)
   let totalRowY = totalY + discountHeight + 76
   for (const row of totalRows) {
     context.fillStyle = '#626262'
@@ -352,6 +357,8 @@ export function renderQuotationCanvas(
   }
   context.fillStyle = '#626262'
   setFont(context, 24, BODY_FONT)
+  drawLines(context, pendingLines, MARGIN, totalRowY + 18, 30)
+  totalRowY += pendingHeight
   drawLines(context, rateLines, MARGIN, totalRowY + 18, 30)
   drawLines(context, rateSourceLines, MARGIN, totalRowY + 18 + rateLines.length * 30 + 8, 30)
   drawLines(context, availabilityLines, MARGIN, totalRowY + 18 + rateHeight + 14, 30)

@@ -143,14 +143,17 @@ test('pending, explicit zero, and included retain distinct meanings', () => {
   assert.equal(result.rows[2].row.priceState, 'included')
   assert.equal(result.nativeTotals.ARS, 0)
   assert.equal(result.itemsComplete, false)
-  assert.equal(result.canExport, false)
+  assert.equal(result.canExport, true)
+  assert.equal(result.pendingPriceCount, 1)
+  assert.equal(result.isComplete, false)
   assert.match(result.issues[0], /pendiente/)
   assert.equal(calculateQuotation(quotation(result.rows.slice(1).map((item) => item.row))).canExport, true)
 })
 
 test('price state is explicit even when a pending row retains a numeric price', () => {
   const pending = calculateQuotation(quotation([row({ priceState: 'pending', unitPrice: '10' })]))
-  assert.equal(pending.canExport, false)
+  assert.equal(pending.canExport, true)
+  assert.deepEqual(pending.totals, { ARS: null, USD: null })
   assert.equal(pending.rows[0].lineTotalCents, null)
   const included = calculateQuotation(quotation([row({ priceState: 'included', unitPrice: '10' })]))
   assert.equal(included.canExport, true)
@@ -163,6 +166,10 @@ test('incomplete or invalid rows block export and do not silently change the sub
     { unitPrice: '' }, { unitPrice: '-1' }, { unitPrice: '1,234' },
     { concept: '', detail: 'Detalle sin concepto' },
     { quantity: '', priceState: 'included' as const },
+    { concept: '', priceState: 'pending' as const },
+    { quantity: '0', priceState: 'pending' as const },
+    { currency: 'EUR' as Currency, priceState: 'pending' as const },
+    { unitPrice: '1,234', priceState: 'pending' as const },
   ]) {
     const result = calculateQuotation(quotation([row(), row({ id: 'invalid', ...override })]))
     assert.equal(result.canExport, false, JSON.stringify(override))
@@ -224,7 +231,7 @@ test('categorized pending, zero, and included concepts retain their commercial s
   assert.deepEqual(result.rows.map(({ row, lineTotalCents }) => [row.id, row.priceState, lineTotalCents]), [
     ['pending', 'pending', null], ['zero', 'priced', 0], ['included', 'included', 0],
   ])
-  assert.equal(result.canExport, false)
+  assert.equal(result.canExport, true)
   assert.match(result.issues[0], /^Fila 1:.*pendiente/)
   const complete = calculateQuotation(quotation(result.rows.slice(1).map(({ row }) => row)))
   assert.equal(complete.canExport, true)
@@ -452,8 +459,8 @@ test('mixed pending, zero, and included rows retain their separate states', () =
   ]
   const pending = calculateQuotation(quotation(rows))
   assert.deepEqual(pending.rows.map(({ lineTotalCents }) => lineTotalCents), [0, 0, null])
-  assert.deepEqual(pending.totals, { ARS: null, USD: null })
-  assert.equal(pending.canExport, false)
+  assert.deepEqual(pending.totals, { ARS: 0, USD: 0 })
+  assert.equal(pending.canExport, true)
   const complete = calculateQuotation(quotation(rows.slice(0, 2)))
   assert.deepEqual(complete.totals, { ARS: 0, USD: 0 })
   assert.equal(complete.canExport, true)

@@ -4,7 +4,7 @@ import { exchangeRateDescription } from '../quotation/exchange-quote'
 import { QUOTATION_GRAPHIC } from '../quotation/graphic'
 import { getQuotationDocumentLines } from '../quotation/document-type'
 import type { Quotation, RowSection } from '../quotation/model'
-import { presentQuotationRow } from '../quotation/presentation'
+import { presentQuotationRow, presentQuotationTotal } from '../quotation/presentation'
 import './board-screen.css'
 
 interface BoardQuotationThumbnailProps {
@@ -24,6 +24,7 @@ const graphicStyle = {
 export function BoardQuotationThumbnail({ quotation }: BoardQuotationThumbnailProps) {
   const calculation = calculateQuotation(quotation)
   const discount = calculation.discount
+  const total = presentQuotationTotal(calculation)
 
   return (
     <article className="board-thumbnail" style={graphicStyle} aria-label={`Vista previa de ${quotation.title.trim() || 'presupuesto sin título'}`}>
@@ -77,11 +78,12 @@ export function BoardQuotationThumbnail({ quotation }: BoardQuotationThumbnailPr
             ))}
           </div>
         )}
-        <span className="board-thumbnail-total-label">TOTAL</span>
-        {(['ARS', 'USD'] as const).map((currency) => {
+        <span className="board-thumbnail-total-label">{total.label}</span>
+        {total.showAmounts && (['ARS', 'USD'] as const).map((currency) => {
           const amount = calculation.totals[currency]
           return <p className="board-thumbnail-total" key={currency}>{amount === null ? `${currency === 'ARS' ? '$' : 'usd'} Pendiente` : formatMoney(amount, currency)}</p>
         })}
+        {total.note && <p className="board-thumbnail-total-note">{total.note}</p>}
         <p className="board-thumbnail-rate">{exchangeRateDescription(quotation)}</p>
       </div>
       <footer className="board-thumbnail-footer"><span>11 7358-1958</span><span>@luquisound.ok</span></footer>

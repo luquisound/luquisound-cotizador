@@ -22,7 +22,7 @@ function summary(entry: BoardEntry): BoardEntrySummary {
   return {
     id: entry.id, name: entry.name, categoryId: entry.categoryId, revision: entry.revision,
     updatedAt: entry.updatedAt, title: entry.quotation.title, subtitle: entry.quotation.subtitle,
-    pending: !calculateQuotation(entry.quotation).canExport,
+    pending: !calculateQuotation(entry.quotation).isComplete,
   }
 }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { calculateQuotation } from '../src/features/quotation/calculation.ts'
 import { BoardClientError, createBoardClient } from '../src/features/quotation-board/board-client.ts'
 import { BOARD_MAX_BYTES, readBoardSaveCommand } from '../src/features/quotation-board/board-contract.ts'
 import type { BoardEmptyTrashCommand, BoardEntryMutationCommand, BoardSaveCommand } from '../src/features/quotation-board/shared-board-types.ts'
@@ -89,6 +90,8 @@ test('D1 list reads summaries only, detail selects one entry, and the existing c
   })
   assert.deepEqual(await client.listBoard(), { epoch: 'initial', revision: 0, categories: [], entries: [], trash: [] })
   const value = { ...command(), newCategoryName: 'Synthetic audio' }
+  assert.equal(calculateQuotation(value.quotation).canExport, true)
+  assert.equal(calculateQuotation(value.quotation).isComplete, false)
   const result = await client.saveBoardEntry(value)
   assert.equal(result.entry.quotation.exchangeRateMode, 'frozen')
   assert.equal(result.entry.quotation.id, value.quotation.id)
@@ -252,6 +255,31 @@ test('internal handler still fails closed, requires same-origin JSON, bounds inp
 function mutation(type: 'delete' | 'restore', revision: number, entryId = 'entry-a', operationId = `${type}-${entryId}-${revision}`): BoardEntryMutationCommand {
   return { type, operationId, epoch: 'initial', entryId, expectedRevision: revision }
 }
+
+test('exportable partial quotes retain their pending summaries through deletion, restoration and replacement', async (context) => {
+  const database = new SqliteDatabase()
+  context.after(() => database.sqlite.close())
+  const repository = createD1BoardRepository(database)
+  const input = command()
+  assert.equal(calculateQuotation(input.quotation).canExport, true)
+  await repository.save(input, NOW)
+  assert.equal((await repository.list(NOW)).entries[0]!.pending, true)
+  const deleted = await repository.mutate(mutation('delete', 1), NOW)
+  assert.equal(deleted.type, 'delete')
+  if (deleted.type !== 'delete') throw new Error('Expected delete response')
+  assert.equal(deleted.entry.pending, true)
+  assert.equal((await repository.list(NOW)).trash![0]!.pending, true)
+  await repository.mutate(mutation('restore', 2), NOW)
+  assert.equal((await repository.list(NOW)).entries[0]!.pending, true)
+  await repository.save({
+    ...input, operationId: 'complete-restored', mode: 'replace', expectedRevision: 3,
+    quotation: {
+      ...input.quotation,
+      rows: input.quotation.rows.map((row) => ({ ...row, unitPrice: '0', priceState: 'priced' })),
+    },
+  }, NOW)
+  assert.equal((await repository.list(NOW)).entries[0]!.pending, false)
+})
 
 test('delete retains the exact private snapshot for 30 days and restore keeps identity, category and all quotation data', async (context) => {
   const database = new SqliteDatabase()

@@ -66,7 +66,7 @@ test('rejects incomplete quotations before accessing browser APIs', async () => 
   await assert.rejects(createQuotationFile(quotation), /campos pendientes/)
 })
 
-test('blocks an unresolved amount even when a zero was previously typed', async () => {
+test('blocks pending quotations without a rate and priced rows with missing amounts', async () => {
   const quotation: Quotation = {
     id: 'synthetic', title: 'PRESUPUESTO', subtitle: '', currency: 'ARS', notes: '',
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
@@ -76,6 +76,7 @@ test('blocks an unresolved amount even when a zero was previously typed', async 
     }],
   }
   await assert.rejects(createQuotationFile(quotation), /campos pendientes/)
+  quotation.exchangeRate = '1000'
   quotation.rows[0].priceState = 'priced'
   quotation.rows[0].unitPrice = ''
   await assert.rejects(createQuotationFile(quotation), /campos pendientes/)
@@ -892,16 +893,77 @@ test('keeps legacy adapters, repeated equipment, included and explicit zero vari
   assert.ok(result.texts.some(({ text: entry, align }) => entry === '$ 0,00' && align === 'right'))
 })
 
-test('blocks PNG generation when an independent adapter remains pending', async () => {
+test('exports an independent pending adapter with its quantity and a pending total', () => {
   const quotation = exportableQuotation()
   quotation.rows = [
     {
       ...quotation.rows[0], id: 'pending-ring', section: 'extras', audioCategory: 'adapters',
-      priceState: 'pending', unitPrice: '',
+      priceState: 'pending', unitPrice: '', quantity: '2',
       adapterVariant: { productKey: 'pending-ring', size: '6,5', presentation: 'unit' },
     },
   ]
-  await assert.rejects(createQuotationFile(quotation), /campos pendientes/)
+  const result = renderWithRecordedCanvas(quotation)
+  const text = result.texts.map(({ text: entry }) => entry).join(' ')
+  assert.ok(text.includes('2 unidades × 6,5″'))
+  assert.ok(result.texts.some(({ text: entry }) => entry === 'Pendiente'))
+  assert.ok(result.texts.some(({ text: entry }) => entry === 'TOTAL PENDIENTE'))
+  assert.ok(!result.texts.some(({ text: entry }) => entry === '0,00' || entry === '$ 0,00'))
+})
+
+test('exports a mixed-currency discounted partial total and keeps pending amounts out of quantities', () => {
+  const quotation = exportableQuotation()
+  quotation.exchangeRate = '1000'
+  quotation.rows.push(
+    { ...quotation.rows[0], id: 'usd', currency: 'USD', unitPrice: '2', quantity: '2' },
+    { ...quotation.rows[0], id: 'pending', priceState: 'pending', unitPrice: '999999', quantity: '3' },
+  )
+  quotation.discount = { percentage: '10', rowIds: [quotation.rows[0].id, 'usd'] }
+  const before = structuredClone(quotation)
+  const result = renderWithRecordedCanvas(quotation)
+  const labels = result.texts.map(({ text: entry }) => entry)
+  assert.ok(labels.includes('TOTAL PARCIAL'))
+  assert.ok(labels.includes('5.760,00'))
+  assert.ok(labels.includes('5,76'))
+  assert.ok(labels.includes('Pendiente'))
+  assert.ok(labels.includes('3 unidades'))
+  assert.doesNotMatch(labels.join(' '), /999\.999|999999/)
+  assert.match(labels.join(' '), /Queda 1 ítem con precio pendiente/)
+  assert.deepEqual(quotation, before)
+  for (const entry of result.texts.filter(({ y }) => y < result.footerY)) {
+    const left = entry.align === 'right' ? entry.x - entry.width : entry.x
+    const right = entry.align === 'right' ? entry.x : entry.x + entry.width
+    assert.ok(left >= 64 && right <= 1016, entry.text)
+    assert.ok(entry.y + 30 <= result.footerY, entry.text)
+  }
+})
+
+test('reserves room for multiple pending prices and availability notes in a long partial image', () => {
+  const quotation = provisionalQuotation()
+  quotation.rows.push(...Array.from({ length: 30 }, (_, index) => ({
+    ...exportableQuotation().rows[0], id: `pending-${index}`, priceState: 'pending' as const, unitPrice: '',
+  })))
+  const result = renderWithRecordedCanvas(quotation)
+  const labels = result.texts.map(({ text: entry }) => entry)
+  assert.ok(labels.includes('TOTAL PARCIAL'))
+  assert.equal(labels.filter((entry) => entry === 'Pendiente').length, 30)
+  assert.match(labels.join(' '), /30 ítems con precio pendiente/)
+  const warning = result.texts.find(({ text: entry }) => entry === 'Disponibilidad a confirmar.')!
+  assert.ok(warning.y + 30 <= result.footerY)
+  assert.ok(result.texts.filter(({ y }) => y < result.footerY).every(({ y }) => y + 30 <= result.footerY))
+})
+
+test('pending prices preserve validation and protected-source export guards', async () => {
+  const quotation = provisionalQuotation()
+  quotation.rows.push({ ...exportableQuotation().rows[0], id: 'pending', priceState: 'pending', unitPrice: '' })
+  quotation.rows[0].provenance!.stock!.quantity = 0
+  await assert.rejects(createQuotationFile(quotation), /stock/)
+  assert.throws(() => renderQuotationCanvas(quotation, {} as CanvasImageSource), /stock/)
+  for (const changes of [{ quantity: '0' }, { concept: '', detail: 'Missing concept' }, { priceState: 'priced' as const, unitPrice: 'invalid' }]) {
+    const invalid = exportableQuotation()
+    invalid.rows.push({ ...invalid.rows[0], id: 'pending', priceState: 'pending', unitPrice: '', ...changes })
+    await assert.rejects(createQuotationFile(invalid), /campos pendientes/)
+    assert.throws(() => renderQuotationCanvas(invalid, {} as CanvasImageSource), /campos pendientes/)
+  }
 })
 
 test('keeps independent adapter provenance private while preserving availability guards and the customer warning', async () => {

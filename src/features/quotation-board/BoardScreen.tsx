@@ -149,7 +149,7 @@ export function BoardScreen({
       <ul className="board-entry-grid" aria-label="Presupuestos guardados">
         {visibleEntries.map((entry) => {
           const active = entry.id === activeEntryId
-          const pending = entry.quotation ? !calculateQuotation(entry.quotation).canExport : entry.pending === true
+          const pending = entry.quotation ? !calculateQuotation(entry.quotation).isComplete : entry.pending === true
           return (
             <li className={`board-entry-card${active ? ' board-entry-active' : ''}`} key={entry.id}>
               <EntryPreview entry={entry} failed={previewErrors?.has(entry.id) ?? false} onLoad={onLoadPreview} />

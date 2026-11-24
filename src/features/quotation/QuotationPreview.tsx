@@ -15,7 +15,7 @@ import { exchangeRateDescription } from './exchange-quote'
 import { getCurrencyLabel } from './currency-display.ts'
 import { QUOTATION_GRAPHIC } from './graphic.ts'
 import { getQuotationDocumentLines, QUOTATION_DOCUMENT_TYPES, readQuotationDocumentType } from './document-type.ts'
-import { presentQuotationRow } from './presentation.ts'
+import { presentQuotationRow, presentQuotationTotal } from './presentation.ts'
 import { HARNESS_PRESET_CONCEPT, isHarnessPresetRow } from './harness-preset.ts'
 import { SortableList } from './SortableList.tsx'
 import './preview.css'
@@ -159,6 +159,7 @@ export function QuotationPreview({
 }: QuotationPreviewProps) {
   const calculation = calculateQuotation(quotation)
   const discount = calculation.discount
+  const total = presentQuotationTotal(calculation)
   const harnessRows = quotation.rows.filter((row) => row.section === 'extras' && row.audioCategory === 'harness')
   const harnessPreset = harnessRows.find(isHarnessPresetRow) ?? harnessRows.find((row) => !isEmptyRow(row))
 
@@ -293,10 +294,10 @@ export function QuotationPreview({
             </div>
           )}
           <div className="quotation-total-heading">
-            <span className="quotation-total-label">TOTAL</span>
+            <span className="quotation-total-label">{total.label}</span>
             <button className="quotation-discount-action" type="button" onClick={onEditDiscount}>{quotation.discount ? 'Editar descuento' : 'Agregar descuento'}</button>
           </div>
-          {(['ARS', 'USD'] as const).map((currency) => {
+          {total.showAmounts && (['ARS', 'USD'] as const).map((currency) => {
             const cents = calculation.totals[currency]
             return (
               <div className="quotation-converted-total" key={currency}>
@@ -307,6 +308,7 @@ export function QuotationPreview({
               </div>
             )
           })}
+          {total.note && <p className="quotation-total-note">{total.note}</p>}
           {exchangeDetails}
           <p className="quotation-rate-source">{exchangeRateDescription(quotation)}</p>
         </div>

@@ -196,7 +196,7 @@ export function summarizeBoardEntry(entry: SharedBoardEntry): BoardEntrySummary 
   return {
     id: current.id, name: current.name, categoryId: current.categoryId, revision: current.revision,
     updatedAt: current.updatedAt, title: current.quotation.title, subtitle: current.quotation.subtitle,
-    pending: !calculateQuotation(current.quotation).canExport,
+    pending: !calculateQuotation(current.quotation).isComplete,
   }
 }
 

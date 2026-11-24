@@ -42,6 +42,16 @@ test('quotation availability uses the stored observation without pretending a mi
   assert.deepEqual(current, before)
 })
 
+test('a retained pending amount cannot approve a protected product for partial export', () => {
+  const quote = quotation()
+  const row = quote.rows[0]!
+  row.priceState = 'pending'
+  assert.equal(row.unitPrice, '100')
+  assert.deepEqual(inspectQuotationAvailability(quote, [], now).issues, [])
+  delete row.provenance!.listPrice
+  assert.match(inspectQuotationAvailability(quote, [], now).issues[0]!, /precio de venta aprobado/)
+})
+
 test('availability issue numbers follow the custom grouped category order', () => {
   const quote = quotation()
   const selected = quote.rows[0]!

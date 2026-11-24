@@ -61,8 +61,8 @@ not substituted for the actual sale price of a quotation.
 The initial view starts directly with the yellow quotation header, without
 leading workspace space or a global historical-source banner. Private source
 metadata and stock rules remain in their existing internal workflows.
-Do not show a general pending-data disclaimer. Keep contextual field validation
-and the existing guards that prevent image delivery with incomplete data.
+Keep field validation contextual and omit global pending-data notices. Show the
+pending-price count beside the totals in the preview and image.
 Custom quotations use a yellow #FFDA00 header with the original multicolour
 full horizontal logo, dark title and optional subtitle, and a dark
 separator. Labels, empty-title hints, and keyboard focus also remain dark for
@@ -549,15 +549,22 @@ explicit zero, and included states retain their distinct meanings.
   `totalUSD = netUSD + halfUp(netARS / rate)`. This total calculation never
   converts individual row amounts or derives one total from the other. Explicit
   row-currency editing is the separate unit-amount operation described above.
-  Both totals and the explicit rate appear
-  in the preview and exported image. An absent, invalid, zero, or overflowing rate
+  Show both calculated totals when at least one row has a known amount.
+  The preview and image include the explicit rate. An absent, invalid, zero, or overflowing rate
   blocks image preparation; a recovered quotation remains editable without an
   invented rate.
 - A blank amount is pending, not zero. An explicit zero is valid. Included without
   charge is a separate state with a zero subtotal, labelled as included.
-- Completely empty rows are omitted from export. A concept with a pending price,
-  a missing concept with other content, an invalid quantity or amount, a blank
-  title, no nonempty rows, or numeric overflow blocks final image generation.
+- Omit completely empty rows. An otherwise valid row with a pending price appears
+  as "Pendiente" in the preview and PNG. Sum the known amounts using the existing
+  discount and exchange rules. Label both totals "TOTAL PARCIAL" and show a short
+  note below them with the number of pending rows excluded. When every price is
+  pending, show "TOTAL PENDIENTE" and the count without either numeric total.
+  Board entries remain marked "Por completar" while prices are pending.
+- A missing concept with other content, invalid quantity or amount, required
+  legacy service review, blank title, no nonempty rows or numeric overflow
+  blocks image generation. Availability and exchange-rate checks also apply
+  to partial quotations.
 - Incomplete current quotations can still be recovered. No supplier discount,
   tax, supplier rounding, automatic margin, or inferred commercial rule is implemented.
 
@@ -888,8 +895,8 @@ the current quotation unchanged.
 
 ## Image download and sharing
 
-Complete the quotation and resolve validation and availability issues, prepare a
-PNG, then choose download or share. The image is drawn deterministically from
+Resolve blocking validation and availability issues, prepare a PNG, then choose
+download or share. The image is drawn deterministically from
 the validated quote using Canvas, the official logo and loaded fonts; no AI image
 generation rewrites text or amounts. The share
 action uses an already prepared File directly from a user gesture. If file
