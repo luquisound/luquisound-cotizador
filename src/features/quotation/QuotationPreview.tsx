@@ -1,3 +1,4 @@
+import { quotationDiscountLabel } from './discounts'
 import type { CSSProperties, ReactNode } from 'react'
 import {
   calculateQuotation,
@@ -286,7 +287,10 @@ export function QuotationPreview({
         <div className="quotation-total quotation-total-dual" aria-live="polite" aria-atomic="true">
           {discount && (
             <div className="quotation-discount-summary">
-              <span>Descuento en equipos · {discount.percentage} %</span>
+              {discount.scope === 'total' && <span>Subtotal · {(['ARS', 'USD'] as const)
+                .filter((currency) => discount.eligibleTotals[currency] > 0)
+                .map((currency) => formatMoney(discount.eligibleTotals[currency], currency)).join(' + ')}</span>}
+              <span>{quotationDiscountLabel(discount)}</span>
               {(['ARS', 'USD'] as const).filter((currency) => discount.eligibleTotals[currency] > 0).map((currency) => (
                 <span className="quotation-discount-amount" key={currency}>− {formatMoney(discount.amounts[currency], currency)}</span>
               ))}

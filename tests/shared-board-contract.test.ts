@@ -146,7 +146,7 @@ test('cloning remaps order and discount references together while preserving cus
   assert.equal(copy.exchangeRateMode, 'frozen')
   assert.deepEqual(copy.rowOrder, original.rowOrder!.map((id) => rowIds.get(id)))
   assert.deepEqual(copy.blockOrder, original.blockOrder!.map((id) => id.startsWith('row:') ? `row:${rowIds.get(id.slice(4))}` : id))
-  assert.deepEqual(copy.discount!.rowIds, original.discount!.rowIds.map((id) => rowIds.get(id)))
+  assert.deepEqual(copy.discount!.rowIds, original.discount!.rowIds!.map((id) => rowIds.get(id)))
   for (const [index, source] of original.rows.entries()) {
     assert.notEqual(copy.rows[index]!.id, source.id)
     assert.deepEqual({ ...copy.rows[index], id: source.id }, source)
@@ -329,4 +329,15 @@ test('empty-trash contracts require explicit intent and the reviewed board revis
   for (const changes of [{ type: 'restore' }, { operationId: '' }, { epoch: 'bad' }, { revision: 0 }, { revision: 1.5 }]) {
     assert.throws(() => readBoardEmptyTrashResponse({ ...response, ...changes }))
   }
+})
+
+test('shared board preserves full discount scope, original prices and net amounts', () => {
+  const quote = quotation()
+  quote.rows.push({ ...createRow('extras'), concept: 'Synthetic labor', unitPrice: '200', priceState: 'priced' })
+  quote.discount = { scope: 'total', percentage: '5' }
+  const saved = parseBoardDocument(serializeBoardDocument(board(entry(quote)))).entries[0]!
+  assert.deepEqual(saved.quotation.discount, quote.discount)
+  assert.equal(saved.quotation.rows[1]!.unitPrice, '200')
+  assert.deepEqual(cloneBoardQuotation(saved.quotation).discount, quote.discount)
+  assert.equal(calculateQuotation(saved.quotation).totals.ARS, 28_500)
 })

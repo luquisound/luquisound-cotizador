@@ -983,3 +983,17 @@ test('keeps independent adapter provenance private while preserving availability
   await assert.rejects(createQuotationFile(quotation), /stock/)
   assert.throws(() => renderQuotationCanvas(quotation, {} as CanvasImageSource), /stock/)
 })
+
+test('exports the full subtotal, full discount and net total without changing listed prices', () => {
+  const quotation = exportableQuotation()
+  const sample = quotation.rows[0]
+  quotation.rows = [
+    { ...sample, unitPrice: '1000', quantity: '1', currency: 'ARS' },
+    { ...sample, id: 'synthetic-total-labor', section: 'extras', audioCategory: 'labor', quantity: '1', unitPrice: '300', currency: 'ARS' },
+  ]
+  quotation.discount = { scope: 'total', percentage: '5' }
+  const texts = renderWithRecordedCanvas(quotation).texts.map(({ text }) => text)
+  for (const expected of ['Subtotal · $ 1.300,00', 'Descuento sobre el total · 5 %', '− $ 65,00', '$ 300,00', '1.235,00']) {
+    assert.ok(texts.includes(expected), expected)
+  }
+})

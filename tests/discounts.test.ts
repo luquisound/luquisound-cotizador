@@ -203,7 +203,7 @@ test('compatible workspace round trips and cloning remap selected row identifier
   const duplicate = duplicateQuotation(input)
   assert.deepEqual(duplicate.discount?.rowIds, [duplicate.rows[0]!.id])
   assert.notEqual(duplicate.discount, input.discount)
-  duplicate.discount!.rowIds.push(duplicate.rows[1]!.id)
+  duplicate.discount!.rowIds!.push(duplicate.rows[1]!.id)
   assert.deepEqual(input.discount!.rowIds, ['one'])
   const library = saveQuotationToLibrary(createQuotationLibrary(), input, 'Synthetic discounted quote')
   const entry = library.entries[0]!
@@ -211,4 +211,43 @@ test('compatible workspace round trips and cloning remap selected row identifier
   const opened = openLibraryQuotation(entry)
   assert.deepEqual(opened.discount?.rowIds, [opened.rows[0]!.id])
   assert.equal(calculateQuotation(opened).totals.ARS, 19_000)
+})
+
+test('a total discount covers both currencies and installation, then follows new priced rows', () => {
+  const input = quotation([
+    row('equipment', { unitPrice: '1000' }),
+    row('labor', { section: 'extras', audioCategory: 'labor', unitPrice: '1000' }),
+    row('harness', { section: 'extras', currency: 'USD', unitPrice: '10' }),
+    row('gift', { section: 'extras', priceState: 'included' }),
+    row('pending', { priceState: 'pending' }),
+  ], { discount: { scope: 'total', percentage: '5' } })
+  const before = structuredClone(input)
+  const result = calculateQuotation(input)
+  assert.equal(result.discount?.scope, 'total')
+  assert.deepEqual(result.discount?.eligibleTotals, { ARS: 200_000, USD: 1_000 })
+  assert.deepEqual(result.discount?.amounts, { ARS: 10_000, USD: 50 })
+  assert.equal(result.totals.ARS, 1_140_000)
+  assert.equal(result.pendingPriceCount, 1)
+  assert.equal(result.canExport, true)
+  assert.deepEqual(input, before)
+  const pricesCompleted = input.rows.map((item) => item.id === 'pending'
+    ? { ...item, priceState: 'priced' as const, unitPrice: '1000' } : item)
+  const edited = calculateQuotation({ ...input, rows: [...pricesCompleted, row('added')] })
+  assert.equal(edited.isComplete, true)
+  assert.equal(edited.discount?.amounts.ARS, 15_500)
+  assert.equal(edited.totals.ARS, 1_244_500)
+})
+
+test('total scope survives recovery and cloning without selected IDs', () => {
+  const input = quotation([row('saved')], { discount: { scope: 'total', percentage: '5' } })
+  const { storage } = memoryStorage()
+  assert.equal(saveCurrentQuotation(storage, input).ok, true)
+  assert.deepEqual(loadCurrentQuotation(storage).quotation.discount, input.discount)
+  const copy = duplicateQuotation(input)
+  assert.deepEqual(copy.discount, input.discount)
+  assert.notEqual(copy.discount, input.discount)
+  assert.equal(calculateQuotation(copy).totals.ARS, 9_500)
+  assert.throws(() => readQuotationDiscount({ scope: 'total', percentage: '5', rowIds: ['saved'] }))
+  assert.throws(() => readQuotationDiscount({ scope: 'unknown', percentage: '5', rowIds: ['saved'] }))
+  assert.equal(calculateQuotation({ ...input, rows: [row('pending', { priceState: 'pending' })] }).canExport, false)
 })

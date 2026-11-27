@@ -1,3 +1,4 @@
+import { quotationDiscountLabel } from '../quotation/discounts'
 import type { CSSProperties } from 'react'
 import { calculateQuotation, formatMoney } from '../quotation/calculation'
 import { exchangeRateDescription } from '../quotation/exchange-quote'
@@ -72,7 +73,10 @@ export function BoardQuotationThumbnail({ quotation }: BoardQuotationThumbnailPr
       <div className="board-thumbnail-totals">
         {discount && (
           <div className="board-thumbnail-discount">
-            <span>Descuento en equipos · {discount.percentage} %</span>
+            {discount.scope === 'total' && <span>Subtotal · {(['ARS', 'USD'] as const)
+              .filter((currency) => discount.eligibleTotals[currency] > 0)
+              .map((currency) => formatMoney(discount.eligibleTotals[currency], currency)).join(' + ')}</span>}
+            <span>{quotationDiscountLabel(discount)}</span>
             {(['ARS', 'USD'] as const).filter((currency) => discount.eligibleTotals[currency] > 0).map((currency) => (
               <span key={currency}>− {formatMoney(discount.amounts[currency], currency)}</span>
             ))}

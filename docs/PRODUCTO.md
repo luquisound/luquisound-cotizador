@@ -37,7 +37,7 @@ Existing Figma budgets are not imported automatically.
 - ARS and USD totals using a rate saved with the quotation. Automatic-mode
   quotations refresh DolarAPI blue sale hourly; compatible frozen recovery data
   retains its saved rate until an explicit update.
-- Optional manual percentage sale discount on explicitly selected equipment,
+- Optional manual percentage sale discount on the full total or explicitly selected equipment,
   shown separately in the preview and customer image.
 - Recovery of the current quotation and a separate persistent catalogue cache,
   preserving existing local products and approved prices.
@@ -570,38 +570,30 @@ explicit zero, and included states retain their distinct meanings.
 
 ### Manual quotation sale discount
 
-A quotation may explicitly apply one manual percentage sale discount to selected
-equipment rows. It has no default commercial percentage and is distinct from a
-supplier discount or a cost-to-sale margin. Store the applied selection in
-`Quotation.discount: { percentage: string, rowIds: string[] }`. The percentage
-must be positive, at most 100, with up to two decimal places.
+A quotation may explicitly apply one manual percentage sale discount. It has no
+default commercial percentage and is distinct from a supplier discount or margin.
+"Sobre el total" stores `{ percentage: string, scope: 'total' }` and covers all
+priced lines, including installation and accessories. Its base follows edits and
+new lines. Pending prices are excluded until priced; included items cost zero.
+"Elegir ítems" retains the existing `{ percentage: string, rowIds: string[] }`
+format and discounts only the selected, eligible equipment. Existing saved
+discounts continue to use that selection. The percentage must be positive,
+at most 100, with up to two decimal places.
 
-The editor offers main audio categories as a reviewed initial selection in its
-temporary draft. Other manual equipment requires explicit opt-in. Only eligible
-equipment with valid charged amounts can form the base. Installation and
-accessories (`extras`, including labour, cables, bypass and adapters), factory
-equipment, included rows, pending prices and invalid rows are excluded. No action
-changes row prices, currencies, catalogue amounts or private provenance. Applying,
-editing or removing a discount is explicit; Cancel or Escape leaves the quotation
-unchanged.
+No action changes original row prices, currencies, catalogue amounts or
+provenance. Applying, editing or removing a discount is explicit; Cancel or
+Escape leaves the quotation unchanged. Sum the rounded eligible line amounts
+by native currency and apply the percentage once per currency, rounded half up
+to cents. Subtract those amounts before the existing currency conversion. The
+editor, board and PNG distinguish both scopes; a full discount shows the
+subtotal, discount and net total, with partial-total labeling when appropriate.
 
-For each currency, sum the selected eligible line amounts after their existing
-quantity-times-unit-price rounding. Calculate the percentage of that sum and
-round half up to cents once per currency with exact integer/rational arithmetic.
-Do not round separate row discounts or convert rows to create a shared base.
-Subtract each native discount from its native subtotal, then use the existing
-single foreign-subtotal conversion for each final total. The preview and PNG
-show the applied percentage and discount amounts separately from original row
-prices and final net totals.
-
-The selected IDs remain fixed after application. Editing a selected row's price,
-quantity or currency recalculates its contribution; newly added rows are never
-selected automatically. Deleted or ineligible rows contribute nothing. A discount
-with no eligible base requires review rather than inventing a base or expanding
-its selection. Current recovery validates discount metadata; older quotations
-without it remain undiscounted and reading data never activates a discount.
-"Nuevo presupuesto" starts without a discount. Catalogue storage and previously
-stored quotation-library bytes remain independent.
+For item selection only, IDs remain fixed and newly added rows are not selected
+automatically; excluded or invalid selections retain the existing review
+behavior. Neither mode can override price validation or availability guards.
+Current recovery and the shared board validate both formats. "Nuevo presupuesto"
+starts without a discount. Catalogue storage and previously stored library bytes
+remain independent.
 
 ## Current recovery, shared board and privacy
 

@@ -215,7 +215,7 @@ test('two devices keep D1 shared revisions, preserve stale drafts as new copies 
   assert.equal(b.quotation.exchangeRate, original.exchangeRate)
   assert.equal(b.quotation.title, original.title)
   assert.deepEqual(orderQuotationRows(b.quotation.rows, b.quotation.blockOrder, b.quotation.rowOrder).map((row) => row.concept), ['Synthetic amplifier', 'Synthetic pending subwoofer', 'Synthetic speakers'])
-  assert.deepEqual(b.quotation.discount!.rowIds.map((id) => b.quotation.rows.find((row) => row.id === id)!.concept), ['Synthetic speakers', 'Synthetic amplifier'])
+  assert.deepEqual(b.quotation.discount!.rowIds!.map((id) => b.quotation.rows.find((row) => row.id === id)!.concept), ['Synthetic speakers', 'Synthetic amplifier'])
   assert.equal(b.quotation.blockOrder![0], `row:${b.quotation.rows[1]!.id}`)
   assert.deepEqual(b.quotation.rows.map((row) => [row.currency, row.unitPrice]), original.rows.map((row) => [row.currency, row.unitPrice]))
   assert.deepEqual(calculateQuotation(b.quotation).discount!.amounts, calculateQuotation(original).discount!.amounts)

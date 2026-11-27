@@ -75,10 +75,9 @@ export interface QuotationRow {
   currencyConversionOrigin?: RowCurrencyConversionOrigin
 }
 
-export interface QuotationDiscount {
-  percentage: string
-  rowIds: string[]
-}
+export type QuotationDiscount =
+  | { percentage: string; scope?: undefined; rowIds: string[] }
+  | { percentage: string; scope: 'total'; rowIds?: never }
 
 export interface Quotation {
   id: string
@@ -198,9 +197,10 @@ export function duplicateQuotation(quotation: Quotation): Quotation {
       const copiedId = rowIds.get(id)
       return copiedId ? [copiedId] : []
     }) } : {}),
-    ...(quotation.discount ? { discount: {
-      ...quotation.discount, rowIds: quotation.discount.rowIds.map((id) => rowIds.get(id) ?? id),
-    } } : {}),
+    ...(quotation.discount ? { discount: quotation.discount.scope === 'total'
+      ? { ...quotation.discount }
+      : { ...quotation.discount, rowIds: quotation.discount.rowIds.map((id) => rowIds.get(id) ?? id) },
+    } : {}),
     ...(quotation.exchangeRateQuote ? { exchangeRateQuote: { ...quotation.exchangeRateQuote } } : {}),
     createdAt: now, updatedAt: now,
   }

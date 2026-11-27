@@ -137,9 +137,10 @@ function cloneWithNewIds(quotation: Quotation): Quotation {
   return {
     ...copy, id: crypto.randomUUID(), exchangeRateMode: 'frozen',
     rows,
-    ...(copy.discount ? { discount: {
-      ...copy.discount, rowIds: copy.discount.rowIds.map((id) => rowIds.get(id) ?? id),
-    } } : {}),
+    ...(copy.discount ? { discount: copy.discount.scope === 'total'
+      ? { ...copy.discount }
+      : { ...copy.discount, rowIds: copy.discount.rowIds.map((id) => rowIds.get(id) ?? id) },
+    } : {}),
   }
 }
 

@@ -6,6 +6,7 @@ export type DiscountPercentageResult = { ok: true; basisPoints: number; normaliz
 
 export interface CalculatedQuotationDiscount {
   percentage: string
+  scope: 'total' | 'items'
   eligibleTotals: Record<Currency, number>
   amounts: Record<Currency, number>
   errors: string[]
@@ -32,7 +33,9 @@ export function readQuotationDiscount(value: unknown): QuotationDiscount {
   const record = value as Record<string, unknown>
   if (typeof record.percentage !== 'string') throw new Error('Invalid quotation discount percentage.')
   const percentage = parseDiscountPercentage(record.percentage)
-  if (!percentage.ok || !Array.isArray(record.rowIds) || record.rowIds.length < 1 || record.rowIds.length > 1000) {
+  if (!percentage.ok) throw new Error('Invalid quotation discount percentage.')
+  if (record.scope === 'total' && !Object.hasOwn(record, 'rowIds')) return { percentage: percentage.normalized, scope: 'total' }
+  if (record.scope !== undefined || !Array.isArray(record.rowIds) || record.rowIds.length < 1 || record.rowIds.length > 1000) {
     throw new Error('Invalid quotation discount.')
   }
   const rowIds: string[] = []
@@ -63,17 +66,21 @@ export function calculateQuotationDiscount(
 ): CalculatedQuotationDiscount | null {
   if (value === undefined) return null
   const result: CalculatedQuotationDiscount = {
-    percentage: value.percentage, eligibleTotals: { ARS: 0, USD: 0 }, amounts: { ARS: 0, USD: 0 }, errors: [],
+    percentage: value.percentage, scope: value.scope === 'total' ? 'total' : 'items', eligibleTotals: { ARS: 0, USD: 0 }, amounts: { ARS: 0, USD: 0 }, errors: [],
   }
   let discount: QuotationDiscount
   try { discount = readQuotationDiscount(value) }
-  catch { result.errors.push('Revisá el porcentaje y los equipos del descuento.'); return result }
+  catch { result.errors.push('Revisá el porcentaje y el alcance del descuento.'); return result }
   const percentage = parseDiscountPercentage(discount.percentage)
   if (!percentage.ok) { result.errors.push(percentage.reason); return result }
   result.percentage = percentage.normalized
-  const selected = new Set(discount.rowIds)
+  const selected = discount.scope === 'total' ? null : new Set(discount.rowIds)
   const totals = { ARS: 0n, USD: 0n }
   for (const item of items) {
+    if (selected === null) {
+      if (item.lineTotalCents !== null) totals[item.row.currency] += BigInt(item.lineTotalCents)
+      continue
+    }
     if (!selected.has(item.row.id)) continue
     if (!isDiscountEligibleItem(item)) {
       result.errors.push(`Revisá el descuento de «${item.row.concept.trim() || 'Concepto pendiente'}»: requiere un equipo con precio válido y mayor que cero.`)
@@ -81,7 +88,11 @@ export function calculateQuotationDiscount(
     }
     totals[item.row.currency] += BigInt(item.lineTotalCents!)
   }
-  if (totals.ARS === 0n && totals.USD === 0n) result.errors.push('Elegí al menos un equipo con precio válido para aplicar el descuento.')
+  if (totals.ARS === 0n && totals.USD === 0n) {
+    result.errors.push(selected === null
+      ? 'Agregá al menos un importe válido y mayor que cero para aplicar el descuento.'
+      : 'Elegí al menos un equipo con precio válido para aplicar el descuento.')
+  }
   for (const currency of ['ARS', 'USD'] as const) {
     if (totals[currency] > maximumSafeInteger) {
       result.errors.push('La base del descuento supera el límite de cálculo seguro.')
@@ -92,4 +103,8 @@ export function calculateQuotationDiscount(
     result.amounts[currency] = Number((totals[currency] * BigInt(percentage.basisPoints) + 5000n) / 10000n)
   }
   return result
+}
+
+export function quotationDiscountLabel(discount: CalculatedQuotationDiscount): string {
+  return `${discount.scope === 'total' ? 'Descuento sobre el total' : 'Descuento en equipos'} · ${discount.percentage} %`
 }

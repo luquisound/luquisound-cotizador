@@ -1,3 +1,4 @@
+import { quotationDiscountLabel } from './discounts.ts'
 import { calculateQuotation, formatMoney, formatMoneyAmount, parseMoney, parseQuantity } from './calculation.ts'
 import { getCurrencyLabel } from './currency-display.ts'
 import type { CatalogItem, Quotation, QuotationRow, RowSection } from './model.ts'
@@ -230,7 +231,14 @@ export function renderQuotationCanvas(
   const noteLines = quotation.notes.trim()
     ? measureLines(context, quotation.notes.trim(), CONTENT_WIDTH) : []
   const discountLines = discount
-    ? measureLines(context, `Descuento en equipos · ${discount.percentage} %`, CONTENT_WIDTH) : []
+    ? [
+      ...(discount.scope === 'total'
+        ? measureLines(context, `Subtotal · ${(['ARS', 'USD'] as const)
+          .filter((currency) => discount.eligibleTotals[currency] > 0)
+          .map((currency) => formatMoney(discount.eligibleTotals[currency], currency)).join(' + ')}`, CONTENT_WIDTH)
+        : []),
+      ...measureLines(context, quotationDiscountLabel(discount), CONTENT_WIDTH),
+    ] : []
   const discountAmounts = discount
     ? (['ARS', 'USD'] as const).filter((currency) => discount.eligibleTotals[currency] > 0)
       .flatMap((currency) => measureLines(context, `− ${formatMoney(discount.amounts[currency], currency)}`, CONTENT_WIDTH))
