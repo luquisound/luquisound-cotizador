@@ -79,6 +79,20 @@ export type QuotationDiscount =
   | { percentage: string; scope?: undefined; rowIds: string[] }
   | { percentage: string; scope: 'total'; rowIds?: never }
 
+export interface QuotationPayment {
+  id: string
+  kind: 'deposit' | 'partial'
+  currency: Currency
+  amount: string
+  date: string
+  exchangeRate?: string
+}
+
+export interface QuotationPaymentLedger {
+  currency: Currency
+  entries: QuotationPayment[]
+}
+
 export interface Quotation {
   id: string
   title: string
@@ -90,6 +104,7 @@ export interface Quotation {
   exchangeRateQuote?: BlueDollarQuote
   exchangeRateMode?: 'automatic' | 'frozen'
   discount?: QuotationDiscount
+  payments?: QuotationPaymentLedger
   blockOrder?: string[]
   rowOrder?: string[]
   rows: QuotationRow[]
@@ -148,7 +163,7 @@ export function createWorkspace(): Workspace {
 
 export function hasQuotationContent(quotation: Quotation): boolean {
   if (quotation.documentType === 'soundproofing' || quotation.documentType === 'general') return true
-  if (quotation.discount !== undefined) return true
+  if (quotation.discount !== undefined || quotation.payments !== undefined) return true
   const title = quotation.title.trim()
   if (title && !/^presupuesto(?:\s*\(copia\))*$/i.test(title)) return true
   if (quotation.subtitle.trim() || quotation.notes.trim()) return true
@@ -201,6 +216,7 @@ export function duplicateQuotation(quotation: Quotation): Quotation {
       ? { ...quotation.discount }
       : { ...quotation.discount, rowIds: quotation.discount.rowIds.map((id) => rowIds.get(id) ?? id) },
     } : {}),
+    ...(quotation.payments ? { payments: structuredClone(quotation.payments) } : {}),
     ...(quotation.exchangeRateQuote ? { exchangeRateQuote: { ...quotation.exchangeRateQuote } } : {}),
     createdAt: now, updatedAt: now,
   }

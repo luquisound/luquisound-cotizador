@@ -1,3 +1,4 @@
+import { presentQuotationPayments } from '../quotation/payments'
 import { quotationDiscountLabel } from '../quotation/discounts'
 import type { CSSProperties } from 'react'
 import { calculateQuotation, formatMoney } from '../quotation/calculation'
@@ -26,6 +27,7 @@ export function BoardQuotationThumbnail({ quotation }: BoardQuotationThumbnailPr
   const calculation = calculateQuotation(quotation)
   const discount = calculation.discount
   const total = presentQuotationTotal(calculation)
+  const payments = quotation.payments && presentQuotationPayments(quotation.payments, calculation)
 
   return (
     <article className="board-thumbnail" style={graphicStyle} aria-label={`Vista previa de ${quotation.title.trim() || 'presupuesto sin título'}`}>
@@ -71,6 +73,10 @@ export function BoardQuotationThumbnail({ quotation }: BoardQuotationThumbnailPr
         {quotation.notes.trim() && <p className="board-thumbnail-notes">{quotation.notes.trim()}</p>}
       </div>
       <div className="board-thumbnail-totals">
+        {payments && <div className="board-thumbnail-discount">
+          <span>Pagos recibidos · {payments.paid}</span>
+          <span>{payments.balanceLabel} · {payments.balanceAmount}</span>
+        </div>}
         {discount && (
           <div className="board-thumbnail-discount">
             {discount.scope === 'total' && <span>Subtotal · {(['ARS', 'USD'] as const)

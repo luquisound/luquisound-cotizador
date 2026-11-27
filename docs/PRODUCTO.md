@@ -595,6 +595,23 @@ Current recovery and the shared board validate both formats. "Nuevo presupuesto"
 starts without a discount. Catalogue storage and previously stored library bytes
 remain independent.
 
+### Received payments and quotation balance
+
+Each quotation can optionally store received deposits and partial payments,
+separately from its quoted price and sale discount. Entry requires the actual
+date, payment type, positive amount and currency. Select the balance currency
+when recording the first payment; it remains fixed while payments exist.
+Payments in the other currency use the explicitly agreed ARS-per-USD rate,
+stored with the payment, with exact cent rounding. Changes to prices, discounts
+or the quotation exchange rate update the balance without revaluing prior
+payments. A partial quotation labels the balance as partial, and a complete
+overpayment is shown as credit instead of a negative amount due. The data
+follows the quotation in current recovery and on explicit board saves, without
+billing, collection reminders or external ledger integration. Removing a payment
+requires confirmation. PNG includes the payments and balance only after the
+user opts in for the working copy; switching the option invalidates prepared
+images. Existing quotations without payments remain compatible.
+
 ## Current recovery, shared board and privacy
 
 The editor has one current quotation. Its recovery snapshot uses localStorage

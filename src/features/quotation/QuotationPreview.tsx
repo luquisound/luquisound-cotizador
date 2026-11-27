@@ -1,3 +1,4 @@
+import { MAX_QUOTATION_PAYMENTS, presentQuotationPayments } from './payments'
 import { quotationDiscountLabel } from './discounts'
 import type { CSSProperties, ReactNode } from 'react'
 import {
@@ -37,6 +38,7 @@ export interface QuotationPreviewProps {
   onAddRow: (section: RowSection, audioCategory?: AudioCategory) => void
   onEditHarnessPreset: () => void
   onEditDiscount: () => void
+  onOpenPayment: (id?: string) => void
   onMoveRow: (activeId: string, overId: string) => void
   notices: ReactNode
   exchangeDetails: ReactNode
@@ -154,6 +156,7 @@ export function QuotationPreview({
   onAddRow,
   onEditHarnessPreset,
   onEditDiscount,
+  onOpenPayment,
   onMoveRow,
   notices,
   exchangeDetails,
@@ -161,6 +164,7 @@ export function QuotationPreview({
   const calculation = calculateQuotation(quotation)
   const discount = calculation.discount
   const total = presentQuotationTotal(calculation)
+  const payments = quotation.payments && presentQuotationPayments(quotation.payments, calculation)
   const harnessRows = quotation.rows.filter((row) => row.section === 'extras' && row.audioCategory === 'harness')
   const harnessPreset = harnessRows.find(isHarnessPresetRow) ?? harnessRows.find((row) => !isEmptyRow(row))
 
@@ -315,6 +319,21 @@ export function QuotationPreview({
           {total.note && <p className="quotation-total-note">{total.note}</p>}
           {exchangeDetails}
           <p className="quotation-rate-source">{exchangeRateDescription(quotation)}</p>
+          <section className="quotation-payment-summary" aria-label="Señas, pagos y saldo">
+            {payments && <>
+              <dl>
+                {payments.details.map((payment) => <div key={payment.id}>
+                  <dt>{payment.label}</dt>
+                  <dd><button type="button" className="quotation-discount-action" onClick={() => onOpenPayment(payment.id)}
+                    aria-label={`Editar ${payment.label} · ${payment.amount}`}>{payment.amount}</button></dd>
+                </div>)}
+                <div><dt>Pagos recibidos</dt><dd>{payments.paid}</dd></div>
+                <div className="quotation-payment-balance"><dt>{payments.balanceLabel}</dt><dd>{payments.balanceAmount}</dd></div>
+              </dl>
+            </>}
+            <button type="button" className="quotation-discount-action" data-payment-trigger onClick={() => onOpenPayment()}
+              disabled={(quotation.payments?.entries.length ?? 0) >= MAX_QUOTATION_PAYMENTS}>Registrar seña o pago</button>
+          </section>
         </div>
 
         <footer className="quotation-footer">

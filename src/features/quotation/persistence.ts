@@ -14,6 +14,7 @@ import { isFactoryRow, parseFactoryEquipment } from './factory-mode.ts'
 import { isHarnessPresetRow, parseHarnessSelection } from './harness-preset.ts'
 import { parseRowCurrencyConversionOrigin } from './row-currency.ts'
 import { readQuotationDiscount } from './discounts.ts'
+import { readQuotationPayments } from './payments.ts'
 import { readQuotationDocumentType } from './document-type.ts'
 import { readQuotationBlockOrder, readQuotationRowOrder } from './quotation-order.ts'
 import type { CatalogItem, CatalogReferencePrice, CatalogSource, Currency, PriceState, Quotation, QuotationRow, RowSection, Workspace } from './model.ts'
@@ -144,6 +145,10 @@ function readQuotation(value: unknown, identifiers: Set<string>): Quotation {
     && quotation.exchangeRateMode !== 'frozen') invalidBackup()
   let exchangeRateQuote: Quotation['exchangeRateQuote']
   let discount: Quotation['discount']
+  let payments: Quotation['payments']
+  if (quotation.payments !== undefined) {
+    try { payments = readQuotationPayments(quotation.payments) } catch { invalidBackup() }
+  }
   if (quotation.discount !== undefined) {
     try { discount = readQuotationDiscount(quotation.discount) } catch { invalidBackup() }
   }
@@ -169,6 +174,7 @@ function readQuotation(value: unknown, identifiers: Set<string>): Quotation {
     ...(exchangeRateQuote === undefined ? {} : { exchangeRateQuote }),
     ...(quotation.exchangeRateMode === undefined ? {} : { exchangeRateMode: quotation.exchangeRateMode }),
     ...(discount === undefined ? {} : { discount }),
+    ...(payments === undefined ? {} : { payments }),
     ...(blockOrder === undefined ? {} : { blockOrder }),
     ...(rowOrder === undefined ? {} : { rowOrder }),
     rows: readArray(quotation.rows, 1000).map((row) => readRow(row, identifiers, currency)),

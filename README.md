@@ -4,7 +4,7 @@ Mobile-first graphic quotation editor for Luquisound, built with Vite, React,
 strict TypeScript and Tailwind CSS. V1 includes editable manual concepts, a private
 common catalogue, previously stored personal products, ARS/USD calculations, an
 optional manual sale discount on the total or selected equipment, free item reordering within
-each section with a combined restore/undo control,
+each section with a combined restore/undo control, received payments and optional balance on PNG,
 recovery of one current quotation and deterministic PNG sharing. The source also
 implements an opt-in private shared quotation board for the two intended users,
 adapted to Cloudflare Workers Free and D1 Free for two users. The selected sign-in

@@ -1,3 +1,4 @@
+import { presentQuotationPayments } from './payments.ts'
 import { quotationDiscountLabel } from './discounts.ts'
 import { calculateQuotation, formatMoney, formatMoneyAmount, parseMoney, parseQuantity } from './calculation.ts'
 import { getCurrencyLabel } from './currency-display.ts'
@@ -20,6 +21,7 @@ export const LOGO_LOAD_TIMEOUT_MS = 15_000
 
 export interface QuotationExportOptions {
   availabilityWarning?: boolean
+  showPayments?: boolean
   availabilityCatalog?: readonly CatalogItem[]
 }
 
@@ -199,6 +201,7 @@ export function renderQuotationCanvas(
   const calculation = calculateQuotation(quotation)
   const discount = calculation.discount
   const total = presentQuotationTotal(calculation)
+  const payments = options.showPayments && quotation.payments ? presentQuotationPayments(quotation.payments, calculation) : null
   if (!calculation.canExport || !calculation.conversion.ok) {
     throw new Error('Completá los campos pendientes antes de preparar la imagen.')
   }
@@ -260,13 +263,21 @@ export function renderQuotationCanvas(
   setFont(context, 24, BODY_FONT)
   const pendingLines = total.note ? measureLines(context, total.note, CONTENT_WIDTH) : []
   const pendingHeight = pendingLines.length ? pendingLines.length * 30 + 14 : 0
+  setFont(context, 30, BODY_FONT)
+  const paymentLines = payments ? [
+    ...payments.details.map(({ label, amount }) => `${label} · ${amount}`),
+    `Pagos recibidos · ${payments.paid}`,
+    `${payments.balanceLabel} · ${payments.balanceAmount}`,
+  ].flatMap((line) => measureLines(context, line, CONTENT_WIDTH)) : []
+  const paymentHeight = paymentLines.length ? paymentLines.length * 38 + 18 : 0
+  setFont(context, 24, BODY_FONT)
   const rateLines = measureLines(context, calculation.conversion.rateLabel, CONTENT_WIDTH)
   const rateSourceLines = measureLines(context, exchangeRateDescription(quotation), CONTENT_WIDTH)
   const availabilityLines = availability.hasProvisional || options.availabilityWarning
     ? measureLines(context, 'Disponibilidad a confirmar.', CONTENT_WIDTH) : []
   const rateHeight = rateLines.length * 30 + 8 + rateSourceLines.length * 30
   const availabilityHeight = availabilityLines.length ? 14 + availabilityLines.length * 30 : 0
-  const totalHeight = discountHeight + 76 + totalRows.reduce((sum, row) => sum + row.height, 0) + pendingHeight + 18 + rateHeight + availabilityHeight + 28
+  const totalHeight = discountHeight + 76 + totalRows.reduce((sum, row) => sum + row.height, 0) + pendingHeight + paymentHeight + 18 + rateHeight + availabilityHeight + 28
   const bodyHeight = Math.max(contentHeight, 1320 - headerHeight - 5 - totalHeight - FOOTER_HEIGHT)
   const height = Math.ceil(headerHeight + 5 + bodyHeight + totalHeight + FOOTER_HEIGHT)
   if (WIDTH * height > MAX_CANVAS_PIXELS) {
@@ -367,6 +378,14 @@ export function renderQuotationCanvas(
   setFont(context, 24, BODY_FONT)
   drawLines(context, pendingLines, MARGIN, totalRowY + 18, 30)
   totalRowY += pendingHeight
+  if (paymentLines.length) {
+    context.fillStyle = BLACK
+    setFont(context, 30, BODY_FONT)
+    drawLines(context, paymentLines, MARGIN, totalRowY + 18, 38)
+    totalRowY += paymentHeight
+    context.fillStyle = '#626262'
+    setFont(context, 24, BODY_FONT)
+  }
   drawLines(context, rateLines, MARGIN, totalRowY + 18, 30)
   drawLines(context, rateSourceLines, MARGIN, totalRowY + 18 + rateLines.length * 30 + 8, 30)
   drawLines(context, availabilityLines, MARGIN, totalRowY + 18 + rateHeight + 14, 30)

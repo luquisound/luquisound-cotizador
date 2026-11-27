@@ -13,6 +13,7 @@ import { QuotationPreview } from './QuotationPreview'
 import { HeaderEditor, RowEditor } from './QuotationDialogs'
 import { RowPriceEditor } from './RowPriceEditor'
 import { DiscountEditor } from './DiscountEditor'
+import { PaymentEditor } from './PaymentEditor'
 import { prepareFixedServiceQuotation } from './fixed-services'
 import type { CatalogImportDocument } from './catalog'
 import { mergeSharedCatalog } from './shared-catalog'
@@ -83,6 +84,8 @@ export default function QuotationApp() {
   const [catalogError, setCatalogError] = useState(initial.catalog.error)
   const [recoveryError, setRecoveryError] = useState(initial.current.error)
   const [dialog, setDialog] = useState<'header' | 'bulk' | 'discount' | null>(null)
+  const [editingPayment, setEditingPayment] = useState<{ id?: string } | null>(null)
+  const [paymentExportId, setPaymentExportId] = useState<string | null>(null)
   const [rowEditing, setRowEditing] = useState<RowEditingState | null>(null)
   const [priceEditing, setPriceEditing] = useState<RowEditingState | null>(null)
   const [message, setMessage] = useState('')
@@ -97,6 +100,7 @@ export default function QuotationApp() {
   const orderControls = useRef<HTMLDivElement>(null)
   const rowEditorTrigger = useRef<HTMLElement | null>(null)
   const discountTrigger = useRef<HTMLElement | null>(null)
+  const paymentTrigger = useRef<HTMLElement | null>(null)
   const generation = useRef(0)
   const [boardView, setBoardView] = useState(() => readBoardView(window.location.hash))
   const boardOpen = boardView !== null
@@ -135,6 +139,7 @@ export default function QuotationApp() {
   const availabilityNow = useCatalogClock(catalog, quotation.rows)
   const availability = inspectQuotationAvailability(quotation, catalog, availabilityNow)
   const canExport = calculation.canExport && availability.issues.length === 0
+  const showPaymentsOnImage = !!quotation.payments && paymentExportId === quotation.id
   const preparedFile = prepared?.quotation === quotation && canExport && prepared.provisional === availability.hasProvisional ? prepared.file : null
   const editingRow = rowEditing?.kind === 'new'
     ? rowEditing.row
@@ -761,6 +766,27 @@ export default function QuotationApp() {
     if (updateQuotation({ ...current, rows: current.rows.filter((row) => row.id !== rowEditing.rowId) })) closeRowEditor(neighbor?.id, removed?.audioCategory)
   }
 
+  function openPayment(id?: string) {
+    paymentTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setEditingPayment({ id })
+  }
+
+  function closePayment() {
+    setEditingPayment(null)
+    requestAnimationFrame(() => {
+      if (paymentTrigger.current?.isConnected) paymentTrigger.current.focus()
+      else document.querySelector<HTMLElement>('[data-payment-trigger]')?.focus()
+    })
+  }
+
+  function changeShowPayments(checked: boolean) {
+    generation.current += 1
+    setPreparing(false)
+    setPrepared(null)
+    setMessage('')
+    setPaymentExportId(checked ? quotation.id : null)
+  }
+
   async function prepareImage() {
     const currentAvailability = inspectQuotationAvailability(quotation, catalogRef.current)
     if (!calculation.canExport || currentAvailability.issues.length > 0) { setMessage('Completá los datos pendientes y revisá la disponibilidad antes de preparar la imagen.'); return }
@@ -768,7 +794,7 @@ export default function QuotationApp() {
     setPreparing(true)
     setMessage('Preparando imagen…')
     try {
-      const file = await createQuotationFile(quotation, { availabilityCatalog: catalogRef.current, availabilityWarning: currentAvailability.hasProvisional })
+      const file = await createQuotationFile(quotation, { availabilityCatalog: catalogRef.current, availabilityWarning: currentAvailability.hasProvisional, showPayments: showPaymentsOnImage })
       if (request === generation.current) {
         const latestAvailability = inspectQuotationAvailability(quotationRef.current, catalogRef.current)
         if (latestAvailability.issues.length > 0 || latestAvailability.hasProvisional !== currentAvailability.hasProvisional) {
@@ -841,6 +867,7 @@ export default function QuotationApp() {
             onAddRow={addRow}
             onEditHarnessPreset={editHarnessPreset}
             onEditDiscount={openDiscount}
+            onOpenPayment={openPayment}
             onMoveRow={reorderRow}
             notices={<>
               {recoveryError && <p className="notice error" role="alert">{recoveryError}</p>}
@@ -877,9 +904,21 @@ export default function QuotationApp() {
         <p className="current-quotation-note">El presupuesto en curso se recupera al recargar.</p>
       </main>
       <footer className="export-bar">
+        {quotation.payments && <label className="export-payment-option">
+          <input type="checkbox" checked={showPaymentsOnImage} onChange={(event) => changeShowPayments(event.target.checked)} />
+          Mostrar pagos y saldo en la imagen
+        </label>}
         <p className={message ? 'export-message' : 'sr-only'} role="status" aria-live="polite">{message}</p>
         <div className="export-actions">{preparedFile ? <><button className="button secondary" type="button" onClick={downloadPreparedImage}>Descargar PNG</button><button className="button primary" disabled={sharing} type="button" onClick={() => { void shareImage() }}>{sharing ? 'Abriendo…' : 'Compartir imagen'}</button></> : <button className="button primary" disabled={preparing || !canExport} type="button" onClick={() => { void prepareImage() }}>{preparing ? 'Preparando…' : 'Preparar imagen'}</button>}</div>
       </footer>
+      {editingPayment && <PaymentEditor quotation={quotation}
+        payment={quotation.payments?.entries.find(({ id }) => id === editingPayment.id)}
+        onClose={closePayment} onSave={(payments) => {
+          const next = { ...quotationRef.current }
+          if (payments) next.payments = payments
+          else delete next.payments
+          if (updateQuotation(next)) closePayment()
+        }} />}
       {dialog === 'header' && <HeaderEditor quotation={quotation} onClose={() => setDialog(null)} onSave={(next) => { if (updateQuotation(next)) setDialog(null) }} />}
       {dialog === 'bulk' && <BulkEntryDialog catalog={catalog} canSelect={canSelectCatalogItem} defaultCurrency={quotation.currency} existingRowCount={quotation.rows.length} onApply={addBulkRows} onClose={closeBulk} />}
       {dialog === 'discount' && <DiscountEditor quotation={quotation} onClose={closeDiscount} onSave={(discount) => {
