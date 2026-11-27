@@ -317,23 +317,29 @@ export function QuotationPreview({
             )
           })}
           {total.note && <p className="quotation-total-note">{total.note}</p>}
-          {exchangeDetails}
-          <p className="quotation-rate-source">{exchangeRateDescription(quotation)}</p>
           <section className="quotation-payment-summary" aria-label="Señas, pagos y saldo">
             {payments && <>
               <dl>
-                {payments.details.map((payment) => <div key={payment.id}>
+                <div><dt>{payments.paidLabel}</dt><dd>{payments.details.length === 1
+                  ? <button type="button" className="quotation-discount-action" onClick={() => onOpenPayment(payments.details[0]!.id)}
+                    aria-label={`Editar ${payments.paidLabel}`} title={payments.details[0]!.amount}>{payments.paid}</button>
+                  : payments.paid}</dd></div>
+                <div className="quotation-payment-balance"><dt>{payments.balanceLabel}</dt><dd>{payments.balanceAmount}</dd></div>
+              </dl>
+              {payments.details.length > 1 && <details className="quotation-payment-history">
+                <summary>Ver detalle de pagos</summary>
+                <dl>{payments.details.map((payment) => <div key={payment.id}>
                   <dt>{payment.label}</dt>
                   <dd><button type="button" className="quotation-discount-action" onClick={() => onOpenPayment(payment.id)}
                     aria-label={`Editar ${payment.label} · ${payment.amount}`}>{payment.amount}</button></dd>
-                </div>)}
-                <div><dt>Pagos recibidos</dt><dd>{payments.paid}</dd></div>
-                <div className="quotation-payment-balance"><dt>{payments.balanceLabel}</dt><dd>{payments.balanceAmount}</dd></div>
-              </dl>
+                </div>)}</dl>
+              </details>}
             </>}
             <button type="button" className="quotation-discount-action" data-payment-trigger onClick={() => onOpenPayment()}
               disabled={(quotation.payments?.entries.length ?? 0) >= MAX_QUOTATION_PAYMENTS}>Registrar seña o pago</button>
           </section>
+          {exchangeDetails}
+          <p className="quotation-rate-source">{exchangeRateDescription(quotation)}</p>
         </div>
 
         <footer className="quotation-footer">

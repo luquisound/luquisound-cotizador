@@ -116,3 +116,8 @@
 @media (prefers-reduced-motion: reduce) {
   .board-entry-card { transition: none; }
 }
+
+.board-thumbnail-payments { display: grid; gap: 1cqw; margin: 2cqw 0; font-size: 2.8cqw; }
+.board-thumbnail-payments > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1cqw; }
+.board-thumbnail-payments dd { margin: 0; font-variant-numeric: tabular-nums; }
+.board-thumbnail-payments > div:last-child { font-weight: 700; }

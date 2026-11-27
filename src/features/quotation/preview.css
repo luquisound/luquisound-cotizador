@@ -829,6 +829,9 @@
 .quotation-payment-summary dl > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
 .quotation-payment-summary dd { margin: 0; }
 .quotation-payment-balance { font-weight: 700; }
+.quotation-payment-summary dd { font-variant-numeric: tabular-nums; }
+.quotation-payment-history summary { color: #62625c; padding-block: 4px; }
+.quotation-payment-history dl { margin-top: 8px; }
 .quotation-payment-summary > button { justify-self: start; }
 .export-payment-option { display: flex; align-items: center; justify-content: center; gap: 8px; padding-block: 4px; }
 .export-payment-option input { width: 20px; height: 20px; min-height: 20px; flex: 0 0 20px; accent-color: #947500; }

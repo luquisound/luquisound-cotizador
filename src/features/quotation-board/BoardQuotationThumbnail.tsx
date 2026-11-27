@@ -73,10 +73,6 @@ export function BoardQuotationThumbnail({ quotation }: BoardQuotationThumbnailPr
         {quotation.notes.trim() && <p className="board-thumbnail-notes">{quotation.notes.trim()}</p>}
       </div>
       <div className="board-thumbnail-totals">
-        {payments && <div className="board-thumbnail-discount">
-          <span>Pagos recibidos · {payments.paid}</span>
-          <span>{payments.balanceLabel} · {payments.balanceAmount}</span>
-        </div>}
         {discount && (
           <div className="board-thumbnail-discount">
             {discount.scope === 'total' && <span>Subtotal · {(['ARS', 'USD'] as const)
@@ -94,6 +90,10 @@ export function BoardQuotationThumbnail({ quotation }: BoardQuotationThumbnailPr
           return <p className="board-thumbnail-total" key={currency}>{amount === null ? `${currency === 'ARS' ? '$' : 'usd'} Pendiente` : formatMoney(amount, currency)}</p>
         })}
         {total.note && <p className="board-thumbnail-total-note">{total.note}</p>}
+        {payments && <dl className="board-thumbnail-payments">
+          <div><dt>{payments.paidLabel}</dt><dd>{payments.paid}</dd></div>
+          <div><dt>{payments.balanceLabel}</dt><dd>{payments.balanceAmount}</dd></div>
+        </dl>}
         <p className="board-thumbnail-rate">{exchangeRateDescription(quotation)}</p>
       </div>
       <footer className="board-thumbnail-footer"><span>11 7358-1958</span><span>@luquisound.ok</span></footer>

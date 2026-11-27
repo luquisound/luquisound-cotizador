@@ -90,8 +90,8 @@ export function quotationFileName(quotation: Pick<Quotation, 'title'>): string {
   return `luquisound-${title || 'presupuesto'}.png`
 }
 
-function setFont(context: CanvasRenderingContext2D, size: number, family = HEADING_FONT): void {
-  context.font = `${family === HEADING_FONT ? 700 : 400} ${size}px "${family}"`
+function setFont(context: CanvasRenderingContext2D, size: number, family = HEADING_FONT, weight = family === HEADING_FONT ? 700 : 400): void {
+  context.font = `${weight} ${size}px "${family}"`
   context.textBaseline = 'top'
 }
 
@@ -264,12 +264,17 @@ export function renderQuotationCanvas(
   const pendingLines = total.note ? measureLines(context, total.note, CONTENT_WIDTH) : []
   const pendingHeight = pendingLines.length ? pendingLines.length * 30 + 14 : 0
   setFont(context, 30, BODY_FONT)
-  const paymentLines = payments ? [
-    ...payments.details.map(({ label, amount }) => `${label} · ${amount}`),
-    `Pagos recibidos · ${payments.paid}`,
-    `${payments.balanceLabel} · ${payments.balanceAmount}`,
-  ].flatMap((line) => measureLines(context, line, CONTENT_WIDTH)) : []
-  const paymentHeight = paymentLines.length ? paymentLines.length * 38 + 18 : 0
+  const paymentRows = payments ? [
+    { label: payments.paidLabel, amount: payments.paid, balance: false },
+    { label: payments.balanceLabel, amount: payments.balanceAmount, balance: true },
+  ].map(({ label, amount, balance }) => {
+    setFont(context, 30, BODY_FONT, balance ? 700 : 400)
+    const amountWidth = Math.min(CONTENT_WIDTH * 0.5, Math.max(240, context.measureText(amount).width + 8))
+    const labels = measureLines(context, label, CONTENT_WIDTH - amountWidth - 28)
+    const amounts = measureLines(context, amount, amountWidth)
+    return { labels, amounts, balance, height: Math.max(labels.length, amounts.length) * 40 }
+  }) : []
+  const paymentHeight = paymentRows.length ? paymentRows.reduce((sum, row) => sum + row.height, 0) + 18 : 0
   setFont(context, 24, BODY_FONT)
   const rateLines = measureLines(context, calculation.conversion.rateLabel, CONTENT_WIDTH)
   const rateSourceLines = measureLines(context, exchangeRateDescription(quotation), CONTENT_WIDTH)
@@ -378,10 +383,18 @@ export function renderQuotationCanvas(
   setFont(context, 24, BODY_FONT)
   drawLines(context, pendingLines, MARGIN, totalRowY + 18, 30)
   totalRowY += pendingHeight
-  if (paymentLines.length) {
+  if (paymentRows.length) {
     context.fillStyle = BLACK
-    setFont(context, 30, BODY_FONT)
-    drawLines(context, paymentLines, MARGIN, totalRowY + 18, 38)
+    let paymentY = totalRowY + 18
+    for (const row of paymentRows) {
+      context.textAlign = 'left'
+      setFont(context, 30, BODY_FONT, row.balance ? 700 : 400)
+      drawLines(context, row.labels, MARGIN, paymentY, 40)
+      context.textAlign = 'right'
+      drawLines(context, row.amounts, WIDTH - MARGIN, paymentY, 40)
+      paymentY += row.height
+    }
+    context.textAlign = 'left'
     totalRowY += paymentHeight
     context.fillStyle = '#626262'
     setFont(context, 24, BODY_FONT)

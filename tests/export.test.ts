@@ -1000,14 +1000,19 @@ test('exports the full subtotal, full discount and net total without changing li
 
 test('payments and balance are absent by default and included only on explicit PNG export', () => {
   const quote = exportableQuotation()
-  quote.rows = [{ ...quote.rows[0]!, currency: 'USD', quantity: '1', unitPrice: '2.000' }]
+  quote.rows = [{ ...quote.rows[0]!, currency: 'USD', quantity: '1', unitPrice: '2.500' }]
   quote.payments = { currency: 'USD', entries: [
     { id: 'synthetic-deposit', kind: 'deposit', date: '2026-01-15', currency: 'USD', amount: '1.000' },
   ] }
   const hidden = renderWithRecordedCanvas(quote).texts.map(({ text }) => text)
   assert.ok(!hidden.some((text) => /Seña recibida|Saldo pendiente|Pagos recibidos/.test(text)))
   const visible = renderWithRecordedCanvas(quote, { showPayments: true })
-  assert.ok(visible.texts.some(({ text }) => text === 'Seña recibida · 15/01/2026 · usd 1.000,00'))
-  assert.ok(visible.texts.some(({ text, y }) => text === 'Saldo pendiente · usd 1.000,00' && y < visible.footerY))
-  assert.ok(visible.texts.some(({ text }) => text === '2.000,00'))
+  const deposit = visible.texts.find(({ text }) => text === 'Seña recibida · 15/01/2026')
+  const balance = visible.texts.find(({ text }) => text === 'Saldo pendiente')
+  assert.ok(deposit && balance && balance.y === deposit.y + 40 && balance.y < visible.footerY)
+  assert.ok(!visible.texts.some(({ text }) => text.includes('Pagos recibidos')))
+  assert.equal(visible.texts.filter(({ text }) => text === 'usd 1.000,00').length, 1)
+  assert.ok(visible.texts.some((entry) => entry.y === deposit.y && entry.text === 'usd 1.000,00' && entry.align === 'right'))
+  assert.ok(visible.texts.some((entry) => entry.y === balance.y && entry.text === 'usd 1.500,00' && entry.align === 'right'))
+  assert.ok(visible.texts.some(({ text }) => text === '2.500,00'))
 })

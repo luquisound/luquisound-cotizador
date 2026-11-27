@@ -79,6 +79,7 @@ export function presentQuotationPayments(ledger: QuotationPaymentLedger, calcula
   })
   return {
     details,
+    paidLabel: details.length === 1 ? details[0]!.label : 'Pagos recibidos',
     paid: formatMoney(paidCents, settlement),
     balanceLabel: balance === null ? 'Saldo' : partial ? (balance < 0 ? 'Diferencia parcial a favor' : 'Saldo parcial')
       : balance < 0 ? 'Saldo a favor' : balance === 0 ? 'Sin saldo pendiente' : 'Saldo pendiente',
