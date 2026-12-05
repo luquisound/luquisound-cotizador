@@ -16,11 +16,13 @@ Keep that copy identical to the official SVG when updating the logo.
 
 ## Favicon
 
-The official `MONOGRAMA.svg` (source SHA-256
-`cf6cc7bd4a72f1f74ebf126d09c9f35f8dc0d741bfd91a62600305ecf829c784`)
-is adapted as `/favicon.svg`. Its seven paths and original colours are preserved,
-centred on a square #FFDA00 background with padding for small browser icons.
+`/favicon.svg` matches the main website's public favicon at
+`https://luquisound.com/assets/favicon.svg` (SHA-256
+`49bf6030f9d13cf431f42bd4c1068cafc17865aed0e033df98579d1a1645b9ac`).
+Its original paths, colours and transparent square canvas are preserved.
 
 `/favicon.ico` contains 16, 32 and 48 pixel versions, and
 `/apple-touch-icon.png` is 180 pixels square. Both are rendered from the same
-favicon SVG. The HTML head declares all three assets.
+favicon SVG. The app HTML head declares all three assets. The login declares the
+public website SVG directly, permitted by its image CSP, so the icon is available
+before authentication.

@@ -81,6 +81,7 @@ export function renderPinLoginPage(error?: PinLoginError, status?: number, param
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/svg+xml" href="https://luquisound.com/assets/favicon.svg" sizes="any">
   <title>Ingresar al cotizador | Luquisound</title>
   <style>
     html { box-sizing: border-box; color-scheme: dark; }
@@ -177,7 +178,7 @@ export function renderPinLoginPage(error?: PinLoginError, status?: number, param
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',
       'CDN-Cache-Control': 'no-store',
-      'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; ${ready ? `script-src 'nonce-${nonce}'; ` : ''}form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+      'Content-Security-Policy': `default-src 'none'; img-src https://luquisound.com/assets/favicon.svg; style-src 'unsafe-inline'; ${ready ? `script-src 'nonce-${nonce}'; ` : ''}form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'X-Robots-Tag': 'noindex, nofollow',
