@@ -17,7 +17,7 @@ try {
   process.stderr.write(result.stderr ?? '')
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error('Cloudflare bundle validation failed.')
-  const bundle = readFileSync(join(output, 'worker.js'), 'utf8')
+  const bundle = readFileSync(join(output, 'entry.js'), 'utf8')
   if (/@vercel\/(?:blob|functions|oidc)|from ["']node:/.test(bundle)) {
     throw new Error('The Cloudflare bundle contains a legacy platform dependency.')
   }

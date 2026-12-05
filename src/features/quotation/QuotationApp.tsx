@@ -888,6 +888,10 @@ export default function QuotationApp() {
         <nav className="workspace-options" aria-label="Opciones del presupuesto">
           <button ref={boardSaveButton} className="button primary" type="button" data-board-save-trigger disabled={boardPreparing || boardSaving} onClick={() => { void openBoardSave() }}>{boardPreparing ? 'Abriendo guardado…' : boardRetryPending ? 'Reintentar guardado' : 'Guardar en tablero'}</button>
           <button ref={boardButton} className="button secondary" type="button" onClick={() => { setBoardActionError(''); navigateBoard('list') }}>Tablero</button>
+          {boardContext && !boardDirty && calculation.isComplete && globalThis.location?.hostname === 'cotizador.luquisound.com' && (
+            <a className="button secondary" target="_blank" rel="noopener noreferrer"
+              href={`https://ot.luquisound.com/presupuestos?presupuesto=${encodeURIComponent(boardContext.entryId)}&revision=${boardContext.revision}`}>Vincular a OT</a>
+          )}
           <button ref={bulkButton} className="button secondary" type="button" onClick={() => setDialog('bulk')}>Pegar códigos o nombres</button>
           <div ref={orderControls} className="quotation-order-control" role="group" aria-label="Restaurar y deshacer el orden del presupuesto">
             <button className="button secondary" type="button" data-order-action="restore" disabled={!canRestoreOrder} onClick={restoreOrder}>Restaurar orden predeterminado</button>
@@ -931,6 +935,14 @@ export default function QuotationApp() {
       {priceEditingRow && <RowPriceEditor key={priceEditingRow.id} row={priceEditingRow} quotation={quotation} onClose={closePriceEditor} onSave={savePrice} />}
       </div>
       <div hidden={!boardOpen}>
+        {boardView === 'list' && board.list?.entries.find(({ id }) => id === new URLSearchParams(window.location.search).get('presupuesto')) && (
+          <div className="workspace-options">
+            <button className="button secondary" type="button" onClick={() => {
+              const id = new URLSearchParams(window.location.search).get('presupuesto')
+              if (id) requestBoardDestination({ kind: 'open', entryId: id })
+            }}>Abrir presupuesto vinculado a la OT</button>
+          </div>
+        )}
         {boardVisited && <Suspense fallback={<p className="board-service-notice" role="status">Abriendo tablero…</p>}><BoardScreen
           view={boardView} onChangeView={navigateBoard}
           entries={(board.list?.entries ?? []).map((entry) => ({
