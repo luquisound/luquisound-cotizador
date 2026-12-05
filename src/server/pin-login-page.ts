@@ -83,86 +83,89 @@ export function renderPinLoginPage(error?: PinLoginError, status?: number, param
   <meta name="robots" content="noindex, nofollow">
   <title>Ingresar al cotizador | Luquisound</title>
   <style>
-    html { box-sizing: border-box; color-scheme: light; }
+    html { box-sizing: border-box; color-scheme: dark; }
     *, *::before, *::after { box-sizing: inherit; }
-    body {
-      margin: 0;
-      min-height: 100svh;
-      display: grid;
-      place-items: center;
-      padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
-      background: #edece8;
-      color: #171717;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      line-height: 1.5;
-      -webkit-text-size-adjust: 100%;
-    }
-    main {
-      width: min(100%, 420px);
-      min-width: 0;
-      padding: clamp(24px, 5vw, 40px);
-      border: 1px solid #d8d7d0;
-      border-radius: 16px;
-      background: #fff;
-      box-shadow: 0 8px 32px #0000000a;
-    }
-    .brand { width: min(100%, 260px); margin: 0 0 28px; }
+    body { margin: 0; min-height: 100svh; background: #0b0b0a; color: #f7f6ef;
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+    .shell { width: min(100%, 1120px); min-height: 100svh; margin: auto; display: flex; flex-direction: column;
+      padding: max(24px, env(safe-area-inset-top)) max(clamp(20px, 5vw, 64px), env(safe-area-inset-right))
+      max(20px, env(safe-area-inset-bottom)) max(clamp(20px, 5vw, 64px), env(safe-area-inset-left)); }
+    .mast, .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .mast { min-height: 46px; padding-bottom: 18px; border-bottom: 1px solid #292924; }
+    .brand { width: clamp(130px, 21vw, 195px); }
     .brand svg { display: block; width: 100%; height: auto; }
-    h1 { margin: 0 0 28px; font-size: clamp(25px, 6vw, 30px); line-height: 1.2; letter-spacing: -.035em; overflow-wrap: anywhere; }
-    label { display: block; margin-bottom: 8px; font-size: 15px; font-weight: 650; }
-    input[type="password"] {
-      display: block;
-      width: 100%;
-      min-width: 0;
-      min-height: 56px;
-      padding: 10px 16px;
-      border: 2px solid #b9b8af;
-      border-radius: 8px;
-      background: #fff;
-      color: #171717;
-      font: inherit;
-      font-size: 18px;
-      line-height: 1.25;
-      letter-spacing: .05em;
-      text-align: left;
-    }
-    input::placeholder { color: #74746d; font-size: 16px; letter-spacing: normal; }
-    input:focus-visible, button:focus-visible { outline: 3px solid #171717; outline-offset: 3px; }
-    .error { margin: 16px 0 0; padding: 12px; border-left: 4px solid #ffda00; background: #f5f4ef; font-size: 14px; }
+    .private, .eyebrow, .foot { color: #b8b6a9; font-size: 11px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+    .private { display: flex; gap: 8px; align-items: center; }
+    .private::before { content: ""; width: 6px; height: 6px; border: 1px solid #e4c300; border-radius: 50%; }
+    .layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: clamp(28px, 7vw, 94px);
+      align-content: center; align-items: center; padding: clamp(30px, 8vh, 96px) 0; }
+    .intro { min-width: 0; }
+    .eyebrow { color: #e3c531; margin: 0 0 12px; }
+    h1 { font-size: clamp(56px, 8vw, 104px); letter-spacing: -.085em; line-height: .96; margin: 0; font-weight: 760; }
+    .intro > p:not(.eyebrow) { margin: 20px 0 0; color: #b8b6a9; max-width: 34ch; }
+    .panel { width: 100%; min-width: 0; padding: clamp(20px, 4vw, 34px); background: #171714;
+      border: 1px solid #35352d; border-radius: 14px; box-shadow: 0 16px 50px #0005; }
+    h2 { margin: 0 0 23px; font-size: 22px; line-height: 1.2; letter-spacing: -.035em; }
+    label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 650; }
+    input[type="password"] { display: block; width: 100%; min-width: 0; min-height: 52px; padding: 10px 13px;
+      border: 1px solid #77746a; border-radius: 8px; background: #0e0e0d; color: #f7f6ef; font: inherit; }
+    input::placeholder { color: #aaa89b; }
+    input:focus-visible, button:focus-visible { outline: 2px solid #ffdb12; outline-offset: 3px; }
+    .error { margin: 12px 0 0; padding: 10px 12px; border-left: 3px solid #ffda00; background: #302713; color: #fff0c0; font-size: 14px; }
     [hidden] { display: none; }
-    button {
-      width: 100%;
-      min-height: 52px;
-      margin-top: 24px;
-      padding: 12px 16px;
-      border: 1px solid #ffda00;
-      border-radius: 8px;
-      background: #ffda00;
-      color: #171717;
-      font: inherit;
-      font-size: 16px;
-      font-weight: 700;
-      cursor: pointer;
-      touch-action: manipulation;
+    button { width: 100%; min-height: 48px; margin-top: 16px; padding: 10px 14px; border: 1px solid transparent;
+      border-radius: 8px; background: #ffda00; color: #17160a; font: inherit; font-weight: 750; cursor: pointer;
+      touch-action: manipulation; transition: background-color .15s ease; }
+    button:not(:disabled):hover { background: #ffe44b; }
+    button:disabled { background: #55503b; color: #fff; cursor: default; }
+    .remember { margin: 16px 0 0; color: #b8b6a9; font-size: 13px; }
+    .foot { border-top: 1px solid #292924; padding-top: 15px; }
+    @media (max-width: 760px) {
+      .layout { grid-template-columns: 1fr; align-content: start; gap: 26px; padding: 32px 0; }
+      h1 { font-size: clamp(46px, 10.8vw, 72px); }
+      .intro > p:not(.eyebrow) { margin-top: 12px; }
+      .motif { display: none !important; }
     }
-    button:hover { background: #ffe340; }
-    button:active { background: #f0ce00; }
-    .remember { margin: 20px 0 0; color: #62625c; font-size: 13px; text-align: center; }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    body { background: radial-gradient(ellipse at 0% 80%, #201b12 0, #0b0b0a 54%); }
+    h1 { font-size: clamp(47px, 7.2vw, 89px); }
+    .motif { display: grid; gap: 12px; border: 1px solid #4a4230; border-radius: 6px;
+      border-top: 3px solid #be9c13; width: min(88%, 284px); margin-top: 32px; padding: 17px;
+      background: linear-gradient(135deg, #211e14, #151410); transform: rotate(-3deg); transform-origin: left bottom; }
+    .motif span { height: 5px; background: linear-gradient(90deg, #5a5340 50%, transparent 50% 81%, #6a5b34 81%); border-radius: 2px; }
+    .motif span:first-child { width: 40%; background: #8d793e; height: 7px; }
+    .motif span:last-child { height: 20px; border-top: 1px solid #524938; background: none; position: relative; }
+    .motif span:last-child::after { content: ""; position: absolute; width: 36%; height: 6px; right: 0; bottom: 0; background: #bc9a2b; border-radius: 2px; }
+    @media (max-width: 760px) { h1 { font-size: clamp(42px, 10.8vw, 70px); } }
   </style>
 </head>
 <body>
-  <main aria-labelledby="login-title">
-    <div class="brand">${loginBrand}</div>
-    <h1 id="login-title">Ingresá al cotizador</h1>
-    <form id="login-form" action="/login" method="post">
-      <label for="password">Contraseña de acceso</label>
-      <input id="password" type="password" minlength="11" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus required${ready ? '' : ' disabled'} placeholder="Ingresá tu contraseña" aria-invalid="${error === 'invalid' ? 'true' : 'false'}" aria-describedby="password-error">
-      <input id="credential" name="credential" type="hidden" value="">
-      <div aria-live="polite" aria-atomic="true"><p id="password-error" class="error" role="alert"${message ? '' : ' hidden'}>${message}</p></div>
-      <button id="login-submit" type="submit" disabled>Ingresar</button>
-      <noscript><p class="error">Activá JavaScript en este navegador para ingresar.</p></noscript>
-    </form>
-    <p class="remember">Tu acceso queda recordado durante 30 días en este navegador.</p>
+  <main class="shell" aria-labelledby="login-title">
+    <header class="mast">
+      <div class="brand">${loginBrand}</div>
+      <span class="private">Acceso privado</span>
+    </header>
+    <div class="layout">
+      <div class="intro">
+        <p class="eyebrow">Presupuestos · Luquisound</p>
+        <h1 id="login-title">Cotizador</h1>
+        <p>Armá presupuestos y retomá los que ya guardaste.</p>
+        <div class="motif" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      </div>
+      <section class="panel" aria-labelledby="access-title">
+        <h2 id="access-title">Iniciar sesión</h2>
+        <form id="login-form" action="/login" method="post">
+          <label for="password">Contraseña de acceso</label>
+          <input id="password" type="password" minlength="11" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus required${ready ? '' : ' disabled'} placeholder="Ingresá tu contraseña" aria-invalid="${error === 'invalid' ? 'true' : 'false'}" aria-describedby="password-error">
+          <input id="credential" name="credential" type="hidden" value="">
+          <div aria-live="polite" aria-atomic="true"><p id="password-error" class="error" role="alert"${message ? '' : ' hidden'}>${message}</p></div>
+          <button id="login-submit" type="submit" disabled>Ingresar</button>
+          <noscript><p class="error">Activá JavaScript en este navegador para ingresar.</p></noscript>
+        </form>
+        <p class="remember">Tu acceso queda recordado durante 30 días en este navegador.</p>
+      </section>
+    </div>
+    <footer class="foot">Presupuestos Luquisound</footer>
   </main>
   ${script}
 </body>
